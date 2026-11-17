@@ -72,7 +72,7 @@
       "page": 1,
       "px": 10,
       "weight": "SemiBold",
-      "glyphs": 364,
+      "glyphs": 492,
       "cell": [
         15,
         16
@@ -112,20 +112,20 @@
       "page": 1,
       "px": 20,
       "weight": "SemiBold",
-      "glyphs": 364,
+      "glyphs": 492,
       "cell": [
         27,
-        27
+        28
       ]
     },
     "S25": {
       "page": 1,
       "px": 25,
       "weight": "SemiBold",
-      "glyphs": 364,
+      "glyphs": 492,
       "cell": [
         32,
-        33
+        34
       ]
     },
     "S28": {
@@ -155,7 +155,7 @@
   },
   "page_heights": [
     1272,
-    1720,
+    2024,
     960
   ],
   "mask_atlas": [
