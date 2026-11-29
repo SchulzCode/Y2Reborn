@@ -1836,12 +1836,20 @@ fn settings_has_eight_places_and_customize_three_pages_with_pickers() {
         select_key(&mut ui, &mut m, "album_view"),
         Effect::SetAlbumView(reborn_core::AlbumView::Grid)
     );
-    assert_eq!(row(&ui, &m, "album_order").secondary, "By Title");
+    assert_eq!(row(&ui, &m, "choose:album_order").secondary, "By Title");
+    select_key(&mut ui, &mut m, "choose:album_order");
+    assert_eq!(labels(&ui, &m), ["By Title", "By Artist", "By Year"]);
     assert_eq!(
-        select_key(&mut ui, &mut m, "album_order"),
-        Effect::SetAlbumOrder(reborn_core::AlbumOrder::Artist)
+        select_key(&mut ui, &mut m, "set:album_order:2"),
+        Effect::SetAlbumOrder(reborn_core::AlbumOrder::Year)
     );
-    assert!(hint(&ui, &m).contains("each artist's albums together"));
+    m.settings.album_order = reborn_core::AlbumOrder::Year;
+    ui.model_action(&mut m, Action::Back);
+    assert_eq!(row(&ui, &m, "choose:album_order").secondary, "By Year");
+    select_key(&mut ui, &mut m, "choose:album_order");
+    assert_eq!(m.navigation.focus, 2);
+    assert_eq!(row(&ui, &m, "set:album_order:2").kind, RowKind::Check(true));
+    ui.model_action(&mut m, Action::Back);
     assert_eq!(row(&ui, &m, "artists_list").secondary, "All Artists");
     assert_eq!(
         select_key(&mut ui, &mut m, "artists_list"),
@@ -8216,31 +8224,12 @@ fn an_album_with_and_without_album_artist_is_listed_once() {
 }
 
 #[test]
-fn albums_order_by_title_or_by_artist_and_the_letter_follows() {
+fn albums_order_by_title_artist_or_year_and_the_letter_follows() {
     // Y2Reborn #56: Customize > Browsing > Sort Albums; Cover Flow shows the same rows.
-    let mut ui = radios();
-    let mut m = app(Screen::Customize);
-    m.navigation.filter = crate::customize::BROWSING.into();
-    let tracks = m.library.tracks.clone();
-    let row = ui
-        .rows(&m, &tracks)
-        .into_iter()
-        .find(|r| r.key == "album_order")
-        .unwrap();
-    assert_eq!(
-        (row.label.as_str(), row.secondary.as_str()),
-        ("Sort Albums", "By Title")
-    );
-    assert_eq!(
-        select_key(&mut ui, &mut m, "album_order"),
-        Effect::SetAlbumOrder(reborn_core::AlbumOrder::Artist)
-    );
-    m.settings.album_order = reborn_core::AlbumOrder::Artist;
-    assert_eq!(
-        select_key(&mut ui, &mut m, "album_order"),
-        Effect::SetAlbumOrder(reborn_core::AlbumOrder::Title)
-    );
-    let album = |title: &str, artist: &str, album_artist: &str| Track {
+    let ui = radios();
+    let mut m = app(Screen::Albums);
+    let album = |title: &str, artist: &str, album_artist: &str, year| Track {
+        year,
         source_id: "internal".into(),
         title: format!("{title} 1"),
         artist: artist.into(),
@@ -8251,15 +8240,14 @@ fn albums_order_by_title_or_by_artist_and_the_letter_follows() {
         ..Default::default()
     };
     m.library.tracks = vec![
-        album("Zebra", "ABBA", "ABBA"),
-        album("Alpha", "The Zombies", "The Zombies"),
-        album("Middle", "Beatles", "Beatles"),
-        album("Arrival", "ABBA", "ABBA"),
+        album("Zebra", "ABBA", "ABBA", 1990),
+        album("Alpha", "The Zombies", "The Zombies", 0),
+        album("Middle", "Beatles", "Beatles", 1980),
+        album("Arrival", "ABBA", "ABBA", 1990),
         // No album artist: listed (and ordered) under its song's artist.
-        album("Now", "Moby", ""),
+        album("Now", "Moby", "", 2000),
     ];
     let tracks = m.library.tracks.clone();
-    m.screen = Screen::Albums;
     m.settings.album_order = reborn_core::AlbumOrder::Title;
     ui.invalidate_catalog();
     let labels = |ui: &Ui, m: &AppModel| -> Vec<String> {
@@ -8289,6 +8277,25 @@ fn albums_order_by_title_or_by_artist_and_the_letter_follows() {
         m.navigation.focus = 1;
         assert_eq!(ui.row_at(&m, &tracks, 1).unwrap().label, "Zebra");
     }
+    // The earliest tagged song dates an album, even if another song was listed first.
+    m.library.tracks.push(album("Now", "Moby", "", 1975));
+    m.settings.album_order = reborn_core::AlbumOrder::Year;
+    let tracks = &m.library.tracks;
+    for view in [
+        reborn_core::AlbumView::CoverFlow,
+        reborn_core::AlbumView::Grid,
+    ] {
+        m.settings.album_view = view;
+        let rows = ui.rows(&m, tracks);
+        let titles: Vec<_> = rows.iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(titles, ["Now", "Middle", "Arrival", "Zebra", "Alpha"]);
+        assert_eq!(ui.row_letter(&m, tracks, 0), None);
+    }
+    // A rollback still reads a known album order and keeps the other preferences.
+    let saved = serde_json::to_value(&m.settings).unwrap();
+    assert_eq!(saved["album_order"], "title");
+    let restored: reborn_core::Settings = serde_json::from_value(saved).unwrap();
+    assert_eq!(restored.album_order, reborn_core::AlbumOrder::Year);
     // Old settings files read Title.
     let old: reborn_core::Settings = serde_json::from_value(serde_json::json!({
         "volume": 35, "screen_timeout_seconds": 60, "music_directory": "/data/music"

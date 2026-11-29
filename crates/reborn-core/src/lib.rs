@@ -918,7 +918,7 @@ pub struct Settings {
     #[serde(default)]
     pub album_view: AlbumView,
     /// How Albums orders them (#56).
-    #[serde(default)]
+    #[serde(flatten, with = "album_order_record")]
     pub album_order: AlbumOrder,
     /// How an artist's albums are ordered (Y2Reborn #75).
     #[serde(default)]
@@ -1078,25 +1078,62 @@ impl AlbumView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum AlbumOrder {
-    /// A to Z by title, then artist.
     #[default]
     Title,
-    /// A to Z by the artist shown under the album, then title: an artist's
-    /// albums stand together.
     Artist,
+    Year,
 }
+
 impl AlbumOrder {
     pub fn label(self) -> &'static str {
         match self {
             Self::Title => "Title",
             Self::Artist => "Artist",
+            Self::Year => "Year",
         }
     }
     pub fn next(self) -> Self {
         match self {
             Self::Title => Self::Artist,
-            Self::Artist => Self::Title,
+            Self::Artist => Self::Year,
+            Self::Year => Self::Title,
         }
+    }
+}
+
+/// Earlier builds only accept "title" and "artist" in the album_order field.
+mod album_order_record {
+    use super::AlbumOrder;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Deserialize, Serialize)]
+    struct Record {
+        #[serde(default)]
+        album_order: AlbumOrder,
+        #[serde(default)]
+        albums_by_year: bool,
+    }
+
+    pub fn serialize<S: Serializer>(order: &AlbumOrder, serializer: S) -> Result<S::Ok, S::Error> {
+        let albums_by_year = *order == AlbumOrder::Year;
+        Record {
+            album_order: if albums_by_year {
+                AlbumOrder::Title
+            } else {
+                *order
+            },
+            albums_by_year,
+        }
+        .serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<AlbumOrder, D::Error> {
+        let record = Record::deserialize(deserializer)?;
+        Ok(if record.albums_by_year {
+            AlbumOrder::Year
+        } else {
+            record.album_order
+        })
     }
 }
 /// What Shuffle mixes (Settings > Playback, Now Playing; as the iPod's

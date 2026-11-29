@@ -50,9 +50,10 @@ pub(crate) fn page(ui: &Ui, m: &AppModel) -> Page {
             )),
             row(
                 "Sort Albums",
-                "album_order",
-                sort_albums(m.settings.album_order),
-            ),
+                "choose:album_order",
+                current(m, "album_order"),
+            )
+            .with_kind(RowKind::Chevron),
             row(
                 "Artist's Albums",
                 "choose:artist_albums",
@@ -115,7 +116,7 @@ fn hint(key: &str) -> Option<&'static str> {
         "customize:browsing" => "How albums and artists are listed, and how lists end.",
         "customize:buttons" => "What each button does, in layouts you can go back from.",
         "album_view" => "Albums and audiobooks as covers sliding past, or as a list.",
-        "album_order" => "Albums A to Z by title, or each artist's albums together.",
+        "choose:album_order" => "List albums by title, artist or release year.",
         "choose:artist_albums" => {
             "How an artist's albums are ordered, on their page and in Albums by artist."
         }
@@ -128,13 +129,6 @@ fn hint(key: &str) -> Option<&'static str> {
         "choose:haptics" => "A short buzz on each button press.",
         _ => return None,
     })
-}
-
-fn sort_albums(order: AlbumOrder) -> &'static str {
-    match order {
-        AlbumOrder::Title => "By Title",
-        AlbumOrder::Artist => "By Artist",
-    }
 }
 
 fn artists_list(list: ArtistsList) -> &'static str {
@@ -180,6 +174,26 @@ fn choices(m: &AppModel, setting: &str) -> Option<(&'static str, Vec<Choice>)> {
             ]
             .map(|(v, name, meaning)| {
                 choice(name, meaning, s.wrap_around == v, Effect::SetWrapAround(v))
+            })
+            .into(),
+        ),
+        "album_order" => (
+            "Sort Albums",
+            [
+                (AlbumOrder::Title, "By Title", "Albums A to Z by title."),
+                (
+                    AlbumOrder::Artist,
+                    "By Artist",
+                    "Each artist's albums together.",
+                ),
+                (
+                    AlbumOrder::Year,
+                    "By Year",
+                    "Oldest albums first, undated albums last.",
+                ),
+            ]
+            .map(|(v, name, meaning)| {
+                choice(name, meaning, s.album_order == v, Effect::SetAlbumOrder(v))
             })
             .into(),
         ),
