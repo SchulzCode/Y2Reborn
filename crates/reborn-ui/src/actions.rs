@@ -360,7 +360,8 @@ impl Ui {
     pub(crate) fn lettered(m: &AppModel) -> bool {
         m.navigation.modal.is_none()
             && match m.screen {
-                Screen::Artists | Screen::Albums | Screen::Folders => true,
+                Screen::Artists | Screen::Folders => true,
+                Screen::Albums => m.settings.album_order != reborn_core::AlbumOrder::Year,
                 Screen::Tracks => m.navigation.filter.is_empty(),
                 _ => false,
             }

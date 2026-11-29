@@ -55,7 +55,7 @@ Settings
 ├ Skin                       Reborn · Reborn Light · the installed skins
 ├ Customize                  Home Menu › · Browsing › · Buttons ›
 │  ├ Home Menu               the places on Home and their order
-│  ├ Browsing                Cover Flow · Sort Albums · Artist's Albums › · Artists List
+│  ├ Browsing                Cover Flow · Sort Albums › · Artist's Albums › · Artists List
 │  │                         · Lists Wrap Around › · Smooth Scrolling · Audiobook Series · FM Radio
 │  └ Buttons                 Layout › · In Menus › · On Now Playing › · Screen Off › · Save/Discard
 │                            (or Delete This Layout) · Hold Time › · Wheel Click · Haptics ›
@@ -67,6 +67,9 @@ Settings
     tells it)
    (About › Version, tapped seven times: the service menu — codecs, Battery, Sleep, Diagnostics)
 ```
+
+**Sort Albums** offers By Title (the default), By Artist and By Year. By Year shows the oldest albums first
+in both the grid and Cover Flow. Albums without a year appear last.
 
 Software Update ends with **Update Notifications** (a toggle, off by default, Y2Reborn #97): when it is on, Reborn
 looks at the platform every two minutes while Wi-Fi is up, and when the platform's daily check has found a newer

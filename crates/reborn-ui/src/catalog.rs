@@ -450,14 +450,20 @@ impl Catalog {
                         .or_insert((i, t, 0));
                     entry.2 = crate::earliest_year(entry.2, t.year);
                 }
-                // A to Z by title, then album artist, articles skipped; or
-                // by the artist shown, then oldest first (Customize > Album
-                // Order, #56; Y2Reborn #66).
                 let mut albums: Vec<_> = albums.into_iter().collect();
                 match m.settings.album_order {
                     reborn_core::AlbumOrder::Title => {
                         albums.sort_by_cached_key(|((album, artist), _)| {
                             (title_key(album), artist_key(artist))
+                        })
+                    }
+                    reborn_core::AlbumOrder::Year => {
+                        albums.sort_by_cached_key(|((album, artist), (_, t, year))| {
+                            (
+                                year_key(*year),
+                                title_key(album),
+                                artist_key(shown_artist(artist, t)),
+                            )
                         })
                     }
                     reborn_core::AlbumOrder::Artist => {
