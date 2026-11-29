@@ -23,8 +23,7 @@ impl Runtime {
     /// Switch Wi-Fi off, and keep it off, before a 24-bit stream opens. False: the radio daemon
     /// did not do it, and the song plays on the standard sink instead.
     pub(crate) fn hires_hold(&mut self) -> bool {
-        let restore = wifi::enabled() || self.wifi_idle_off;
-        match wifi::hold_off(restore) {
+        match wifi::hold_off(self.wifi_idle_off) {
             Ok(()) => {
                 // The hold owns the restore now.
                 self.wifi_idle_off = false;
@@ -44,7 +43,7 @@ impl Runtime {
         }
     }
 
-    /// End the hold: Wi-Fi returns if it was on before.
+    /// End the hold: Wi-Fi returns if it was on before or its owner has it switched on.
     pub(crate) fn hires_release(&mut self) {
         if !wifi::held() {
             return;

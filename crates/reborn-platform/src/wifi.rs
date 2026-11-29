@@ -442,25 +442,45 @@ pub fn held() -> bool {
     HOLD.load(Ordering::Acquire) != NOT_HELD
 }
 /// Switch Wi-Fi off for the 24-bit playback, without touching the owner's saved choice, and keep
-/// it off (`radio(true, _)` is refused) until `release_hold`. `restore`: Wi-Fi was on, so it comes
-/// back at the release. Holding again switches it off again (a wake from sleep restores the
-/// radios behind the hold) and keeps the first `restore`.
-pub fn hold_off(restore: bool) -> Result<(), String> {
-    let paths = Paths::default();
-    paths.radio(false, false)?;
-    // The interface goes at once, the radio core's Wi-Fi function a fifth of a second later; a
-    // stream that starts before that hangs the player. Wait for it, with a margin.
-    if paths.rfkill == std::path::Path::new("/sys/class/rfkill") {
-        wait_function_down(Path::new(CONNECTIVITY_STATUS), Duration::from_secs(2));
-        thread::sleep(SETTLE_AFTER_DOWN);
+/// it off (`radio(true, _)` is refused) until `release_hold`. `idle_off`: this player had switched
+/// it off for idleness. Holding again switches it off again (a wake from sleep restores the radios
+/// behind the hold) and keeps the first hold's decision on what comes back.
+pub fn hold_off(idle_off: bool) -> Result<(), String> {
+    Paths::default().hold_off(&HOLD, idle_off)
+}
+impl Paths {
+    /// The owner's saved choice is on.
+    fn chosen(&self) -> bool {
+        fs::read_to_string(&self.preference).is_ok_and(|s| s.trim() == "1")
     }
-    let _ = HOLD.compare_exchange(
-        NOT_HELD,
-        if restore { HELD_RESTORE } else { HELD_STAY_OFF },
-        Ordering::AcqRel,
-        Ordering::Acquire,
-    );
-    Ok(())
+    /// `hold_off` with its own hold. Wi-Fi comes back at the release when it ran, when it was off
+    /// for idleness, or when the owner's choice is on though it was off for the moment (a wake
+    /// that has not brought it back yet, the radio daemon waiting for a headset): the hold's
+    /// switch-off clears what the daemon wants, so nothing else would bring it back.
+    fn hold_off(&self, hold: &AtomicU8, idle_off: bool) -> Result<(), String> {
+        let restore = idle_off || self.chosen() || self.power().unwrap_or(false);
+        self.radio(false, false)?;
+        // The interface goes at once, the radio core's Wi-Fi function a fifth of a second later;
+        // a stream that starts before that hangs the player. Wait for it, with a margin.
+        if self.rfkill == Path::new("/sys/class/rfkill") {
+            wait_function_down(Path::new(CONNECTIVITY_STATUS), Duration::from_secs(2));
+            thread::sleep(SETTLE_AFTER_DOWN);
+        }
+        let _ = hold.compare_exchange(
+            NOT_HELD,
+            if restore { HELD_RESTORE } else { HELD_STAY_OFF },
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+        Ok(())
+    }
+    /// `release_hold` with its own hold.
+    fn release_hold(&self, hold: &AtomicU8) -> Result<(), String> {
+        match hold.swap(NOT_HELD, Ordering::AcqRel) {
+            HELD_RESTORE => self.radio(true, false),
+            _ => Ok(()),
+        }
+    }
 }
 /// Wait (at most `limit`) until the Wi-Fi function of the radio core's status record is off. A
 /// record that cannot be read ends the wait at once.
@@ -486,12 +506,10 @@ fn wifi_function_down(status: &str) -> bool {
         .is_none_or(|functions| functions & WIFI_FUNCTION == 0)
 }
 
-/// End the hold; Wi-Fi comes back if it was on before and the owner has not switched it off.
+/// End the hold; Wi-Fi comes back if it was on before (or the owner's choice is on) and the owner
+/// has not switched it off meanwhile.
 pub fn release_hold() -> Result<(), String> {
-    match HOLD.swap(NOT_HELD, Ordering::AcqRel) {
-        HELD_RESTORE => Paths::default().radio(true, false),
-        _ => Ok(()),
-    }
+    Paths::default().release_hold(&HOLD)
 }
 /// A new network block for a join, not selected and not saved yet.
 fn add_network(c: &Control, ssid: &str, password: &str, hidden: bool) -> Result<u32, String> {
@@ -2228,9 +2246,10 @@ mod tests {
 
 #[cfg(test)]
 mod ui_security_tests {
-    use super::{wait_function_down, wifi_function_down};
+    use super::{wait_function_down, wifi_function_down, Paths, NOT_HELD, SEQ};
     use std::{
         fs,
+        sync::atomic::{AtomicU8, Ordering},
         time::{Duration, Instant},
     };
     #[test]
@@ -2258,6 +2277,54 @@ mod ui_security_tests {
         wait_function_down(&status, Duration::from_secs(5));
         assert!(started.elapsed() < Duration::from_secs(1));
         fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn the_24_bit_hold_gives_wi_fi_back_when_its_owner_has_it_on() {
+        // A stream that started while Wi-Fi was off only for the moment left it off for good: the
+        // hold looked at the radio alone, and its switch-off cleared what the radio daemon wants.
+        let root = std::env::temp_dir().join(format!(
+            "rb-wifi-hold-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let paths = Paths {
+            controls: root.join("wpa"),
+            clients: root.join("clients"),
+            rfkill: root.join("rfkill"),
+            preference: root.join("enabled"),
+        };
+        let radio = paths.rfkill.join("radio");
+        fs::create_dir_all(&radio).unwrap();
+        fs::write(radio.join("type"), "wlan\n").unwrap();
+        fs::write(radio.join("hard"), "0\n").unwrap();
+        let soft = || {
+            fs::read_to_string(radio.join("soft"))
+                .unwrap()
+                .trim()
+                .to_owned()
+        };
+        // (the owner's choice, rfkill `soft` before the hold, for idleness, `soft` after it)
+        for (chosen, before, idle_off, after) in [
+            ("1\n", "0", false, "0"),
+            ("1\n", "1", false, "0"),
+            ("0\n", "1", false, "1"),
+            ("0\n", "0", false, "0"),
+            ("0\n", "1", true, "0"),
+        ] {
+            let hold = AtomicU8::new(NOT_HELD);
+            fs::write(&paths.preference, chosen).unwrap();
+            fs::write(radio.join("soft"), before).unwrap();
+            paths.hold_off(&hold, idle_off).unwrap();
+            assert_eq!(soft(), "1", "held off");
+            // A second hold (after a wake) keeps the first one's decision.
+            fs::write(radio.join("soft"), "0").unwrap();
+            paths.hold_off(&hold, false).unwrap();
+            paths.release_hold(&hold).unwrap();
+            assert_eq!(soft(), after, "choice {chosen:?}, before {before:?}");
+            assert_eq!(fs::read_to_string(&paths.preference).unwrap(), chosen);
+            assert_eq!(hold.load(Ordering::Acquire), NOT_HELD);
+        }
+        fs::remove_dir_all(&root).unwrap();
     }
 
     use super::Network;
