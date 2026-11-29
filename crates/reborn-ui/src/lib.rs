@@ -911,7 +911,9 @@ fn confirm_copy(action: ConfirmAction) -> (&'static str, &'static str) {
         ),
         ConfirmAction::HiresOutput => (
             "Turn On 24-bit Playback?",
-            "Experimental. Songs deeper than 16 bits play in full resolution on the headphone jack. While they play, Wi-Fi stays off; it comes back when playback stops. It also uses more battery.",
+            "Experimental. Songs deeper than 16 bits play in full resolution on the headphone \
+             jack. While they play, Wi-Fi stays off; it comes back when playback stops. \
+             It also uses more battery.",
         ),
         ConfirmAction::LoudVolume => (
             "Raise the Volume?",
