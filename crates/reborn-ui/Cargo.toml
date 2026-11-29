@@ -12,3 +12,13 @@ reborn-graphics = { path = "../reborn-graphics" }
 # Skins: TrueType/OpenType outlines and coverage rasterisation, no runtime deps.
 ttf-parser = "0.25"
 ab_glyph_rasterizer = "0.1"
+# Runtime fallback text (Y2Reborn #213): emoji sequences, flags, keycaps and
+# accents a title carries as separate characters are shaped from the fallback
+# fonts' own GSUB/GPOS tables, cut and wrapped only between whole characters
+# (grapheme clusters), and composed (NFC) so decomposed accents use the
+# built-in pages. Pure Rust; rustybuzz reads the fonts through ttf-parser.
+rustybuzz = "=0.20.1"
+unicode-segmentation = "=1.13.3"
+unicode-normalization = "=0.1.26"
+# Emoji_Presentation (UTS #51) picks the emoji font for 😀 but text for ☺.
+unicode-properties = { version = "=0.1.5", default-features = false, features = ["emoji"] }

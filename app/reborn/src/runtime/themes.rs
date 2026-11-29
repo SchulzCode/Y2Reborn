@@ -1,4 +1,5 @@
 //! Skins and themes: the roots, the scan and applying one.
+use super::ArtOwner;
 use crate::*;
 
 impl Runtime {
@@ -63,6 +64,37 @@ impl Runtime {
                 );
                 false
             }
+        }
+    }
+
+    /// The chosen skin once the storage it lives on is mounted (Y2Linux #143: a skin on the SD
+    /// card was looked for ~2.5 s before the card was mounted, and Reborn's own look stayed until
+    /// the next start). Called when a media source comes online; a skin that was refused or is
+    /// still missing is left alone.
+    pub(crate) fn retry_saved_skin(&mut self) {
+        let id = self.model.settings.theme.clone();
+        let showing = self.ui.skin.as_ref().is_some_and(|s| s.id == id);
+        if id.is_empty() || id == reborn_ui::theme::REBORN_LIGHT || showing {
+            return;
+        }
+        self.scan_themes();
+        if !self
+            .ui
+            .themes
+            .iter()
+            .any(|t| t.id == id && t.problem.is_none())
+        {
+            return;
+        }
+        if let Err(e) = self.apply_theme(&id, false) {
+            self.log.emit(
+                Level::Warn,
+                "ui",
+                "skin_unavailable",
+                &e,
+                None,
+                json!({"skin":id}),
+            );
         }
     }
 
@@ -142,7 +174,10 @@ impl Runtime {
     /// Show a cover or a station's logo (square, as decoded) as Now Playing's picture: rounded
     /// in Reborn's own look, square in a skin, which rounds it itself with `radius` (Y2Reborn
     /// #81: a skin's square frame showed the corners Reborn had cut off).
-    pub(crate) fn show_art(&mut self, rgba: Vec<u8>) {
+    ///
+    /// `owner`: the song it is the cover of, `None` for a logo (`load` keeps a cover for the
+    /// song it belongs to, instead of blanking it until the decoder publishes it again).
+    pub(crate) fn show_art(&mut self, rgba: Vec<u8>, owner: Option<ArtOwner>) {
         self.art_square = rgba;
         let Some(renderer) = self.graphics.as_mut() else {
             return;
@@ -153,6 +188,7 @@ impl Runtime {
         }
         if renderer.artwork(&shaped).is_ok() {
             self.art = true;
+            self.art_owner = owner;
             self.dirty.mark_render();
         }
     }
@@ -166,7 +202,7 @@ impl Runtime {
         self.ui.collection_art.set(None);
         if self.art {
             let rgba = std::mem::take(&mut self.art_square);
-            self.show_art(rgba);
+            self.show_art(rgba, self.art_owner);
         }
     }
 }

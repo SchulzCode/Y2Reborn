@@ -55,7 +55,34 @@ def logo(x, y):
     label = 8 <= x < 24 and 10 <= y < 22
     return rgba((255, 255, 255), 255 if inside and not label else 0)
 
+def blink(x, y):
+    """Two frames side by side (a sprite sheet): a lime block, then nothing; the skin steps them."""
+    return rgba(LIME) if x < 8 else rgba(DARK, 0)
+
+def stripes(x, y):
+    """A tile repeated along a bar: lime and light diagonal stripes, 2 px outline top and bottom."""
+    if y < 2 or y > 9:
+        return rgba(DARK)
+    return rgba(LIGHT if (x + y) % 6 < 2 else LIME)
+
+def ramp(x, y):
+    """A bar revealed as it fills: dark green to lime from left to right."""
+    if y < 2 or y > 9:
+        return rgba(DARK)
+    t = x / 63
+    return rgba(tuple(round(a + (b - a) * t) for a, b in zip(MID, LIME)))
+
+def wifi(x, y):
+    """Three steps of a signal, white on transparent (drawn in its own colours as the Wi-Fi icon)."""
+    bar = (x // 5, x % 5)
+    on = bar[1] < 4 and y >= 12 - 4 * (bar[0] + 1) and bar[0] < 3
+    return rgba((255, 255, 255), 255 if on else 0)
+
 png("frame.png", 24, 24, frame)
+png("blink.png", 16, 8, blink)
+png("stripes.png", 6, 12, stripes)
+png("ramp.png", 64, 12, ramp)
+png("wifi.png", 15, 12, wifi)
 png("cursor.png", 16, 16, cursor)
 png("track.png", 12, 12, track)
 png("fill.png", 12, 12, fill)

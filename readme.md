@@ -36,7 +36,8 @@ skins. Written in Rust, it decodes with FFmpeg, draws with OpenGL ES on the Y2's
   tags; timed lyrics follow the music ([guide](docs/lyrics.md)).
 - Gapless playback, crossfade up to 12 s, shuffle by song or by album, repeat and a sleep timer.
 - A five-band equalizer with presets, headphone profiles for 48 headphones and IEMs (AutoEq) plus your own AutoEq
-  `ParametricEQ.txt` files, Normalize Volume (ReplayGain), balance, headphone level and DAC filter.
+  `ParametricEQ.txt` files, Normalize Volume (ReplayGain), balance, headphone level and DAC filter. The speaker,
+  the headphone jack and each Bluetooth device keep their own equalizer.
 - **Bluetooth headphones** with SBC, AAC and LDAC, picked automatically; the music follows them when they connect.
 - **Internet radio** from radio-browser.info: popular stations, countries, genres, search, favorites and your own
   `.m3u`/`.pls` lists, with station logos and the song that is playing.
@@ -75,8 +76,8 @@ skins. Written in Rust, it decodes with FFmpeg, draws with OpenGL ES on the Y2's
 </p>
 
 <p align="center">
-  <img src="docs/images/reborn-skins.png" alt="Now Playing in eight of the seventeen skins" width="100%">
-  <br><em>Now Playing in eight of the seventeen skins</em>
+  <img src="docs/images/reborn-skins.png" alt="Now Playing in eight of the nineteen skins" width="100%">
+  <br><em>Now Playing in eight of the nineteen skins</em>
 </p>
 
 *The pictures come from Reborn's own drawing code with sample music (`reborn-preview`, 1.0 Beta 9.2.13).*

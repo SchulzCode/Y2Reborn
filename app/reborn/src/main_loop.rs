@@ -112,10 +112,11 @@ pub(crate) fn run() -> Result<(), String> {
         // A previous instance may have ended on the dark shutdown frame.
         let _ = power::blank(false);
         model.platform.brightness_available = power::brightness_available();
-        if model.platform.brightness_available {
-            let _ = power::set_brightness(model.settings.brightness);
-        }
+        // The battery first: Battery Saver may cap the brightness.
         model.platform.battery = power::battery(&power::status());
+        if model.platform.brightness_available {
+            let _ = power::set_brightness(model.effective_brightness());
+        }
         // The wired level and DAC filter, before anything plays.
         if let Err(e) =
             reborn_audio::wired_configure(model.settings.hp_level, model.settings.dac_filter)
@@ -160,7 +161,7 @@ pub(crate) fn run() -> Result<(), String> {
     startup_phase(&log, process_started, "graphics_ready");
     // The player animates (Beta 7.2); previews and tests draw still frames.
     let mut ui = Ui::default();
-    ui.ui_motion = true;
+    ui.ui_motion = !model.battery_saver_active();
     // The early splash keeps the display, showing real startup progress, until
     // the first complete UI frame below is ready. That frame is the hand-off:
     // it is presented under a full boot-screen cover that dissolves at once.
@@ -284,6 +285,7 @@ pub(crate) fn run() -> Result<(), String> {
         click_spec: None,
         jack_pending: None,
         lost_peer: None,
+        bluetooth_off_by_user: false,
         playback_hints: reborn_platform::workload::Hints::default(),
         interaction_hints: reborn_platform::workload::Hints::default(),
         model,
@@ -348,6 +350,7 @@ pub(crate) fn run() -> Result<(), String> {
         radio_art: None,
         radio_art_pending: None,
         resume_art: None,
+        art_owner: None,
         playlist_worker: playlists::Worker::spawn(Some(root.join("cache/playlists.json"))),
         headless,
         last_activity: Instant::now(),
@@ -435,6 +438,8 @@ pub(crate) fn run() -> Result<(), String> {
         rt.headphones = j.current();
         rt.model.speaker_active = rt.speaker_route();
     }
+    // The start is always on the jack output: its equalizer, or the speaker's (#222).
+    rt.follow_output_eq();
     // #28: the vibration motor, when the kernel has one (Linux with VIBR).
     let seek_ticked: Option<Instant> = None;
     let motor = if headless {
@@ -519,6 +524,7 @@ pub(crate) fn run() -> Result<(), String> {
         initial_platform_ready,
         seek_ticked,
         workload_tick,
+        xrun_guard: reborn_platform::workload::XrunGuard::default(),
         observed,
         snapshot_taken,
         snapshot_quiet,
@@ -632,7 +638,8 @@ impl Watchdog {
                                         power::status(),
                                         (!headless).then(|| {
                                             (
-                                                storage::sd_present(),
+                                                // A card lent to the computer is gone for the player.
+                                                storage::sd_present() && !storage::sd_lent(),
                                                 storage::sources(&request.music),
                                             )
                                         }),
@@ -803,6 +810,8 @@ pub(crate) struct MainLoop {
     initial_platform_ready: bool,
     seek_ticked: Option<Instant>,
     workload_tick: Instant,
+    /// An underrun holds playback at the heavy class so the platform keeps every core online.
+    xrun_guard: reborn_platform::workload::XrunGuard,
     observed: Instant,
     snapshot_taken: Instant,
     snapshot_quiet: bool,
@@ -867,6 +876,7 @@ impl MainLoop {
             self.observation_pending = None;
         }
         rt.background_ticks();
+        // A station's logo (no owner) or the restored song's cover (with its song), shown below.
         let mut logo = None;
         if let Some(worker) = &mut rt.thumbs {
             // Upload finished thumbnails (a few per pass, so a burst never
@@ -885,7 +895,7 @@ impl MainLoop {
                     }
                     if let Some(rgba) = reply.rgba.filter(|_| rt.graphics.is_some()) {
                         rt.ui.accent = reborn_ui::art::accent_from_rgba(&rgba);
-                        logo = Some(rgba);
+                        logo = Some((rgba, None));
                     }
                     continue;
                 }
@@ -893,9 +903,9 @@ impl MainLoop {
                     // The song restored at boot: its cover before the first Play.
                     let song = &rt.model;
                     let shown = track_art::restored_picture(song, rt.art, reply.thumb, reply.rgba);
-                    if let Some(rgba) = shown.filter(|_| rt.graphics.is_some()) {
+                    if let Some((rgba, owner)) = shown.filter(|_| rt.graphics.is_some()) {
                         rt.ui.accent = reborn_ui::art::accent_from_rgba(&rgba);
-                        logo = Some(rgba);
+                        logo = Some((rgba, Some(owner)));
                     }
                     continue;
                 }
@@ -1017,8 +1027,8 @@ impl MainLoop {
                 }
             }
         }
-        if let Some(rgba) = logo {
-            rt.show_art(rgba);
+        if let Some((rgba, owner)) = logo {
+            rt.show_art(rgba, owner);
         }
     }
 
@@ -1147,7 +1157,11 @@ impl MainLoop {
         self.last_platform_screen = rt.model.screen;
         // The download task answers only when it is finished: show its live
         // progress from the platform's RAM file meanwhile (OTA-48).
-        if (rt.model.platform.busy == Some(reborn_core::PlatformTask::UpdateStage)
+        if (rt
+            .model
+            .platform
+            .busy
+            .is_some_and(reborn_core::PlatformTask::is_update_stage)
             || rt.model.platform.snapshot.update.phase
                 == reborn_core::platform::UpdatePhase::Downloading)
             && !rt.model.screen_off
@@ -1391,7 +1405,7 @@ impl MainLoop {
                 } => {
                     if artwork_matches_current(&rt.model, generation, entry_id, track_id) {
                         rt.ui.accent = reborn_ui::art::accent_from_rgba(&bytes);
-                        rt.show_art(bytes.to_vec());
+                        rt.show_art(bytes.to_vec(), Some((entry_id, track_id)));
                     }
                 }
                 playback::PlaybackEvent::Core(event) => {
@@ -1681,12 +1695,7 @@ impl MainLoop {
         if rt.pending_reconfiguration.is_none() {
             if let Some(address) = self.auto_output.next(&rt.bt_state, &rt.model.output) {
                 let name = rt
-                    .bt_state
-                    .devices
-                    .iter()
-                    .find(|d| d.address == address)
-                    .map(|d| d.name.clone())
-                    .filter(|name| !name.is_empty())
+                    .bt_name(&address)
                     .unwrap_or_else(|| "Bluetooth headphones".into());
                 // Once per connection when it works; a failure is tried again (`AutoOutput::failed`).
                 let output = AudioOutput::Bluetooth(address.clone());
@@ -1821,18 +1830,23 @@ impl MainLoop {
                                     )))
                                     .map_err(|_| "Wi-Fi busy".into())
                             }),
-                        (Radio::Bluetooth, RadioAction::On | RadioAction::Off) => rt
-                            .bluetooth
-                            .as_ref()
-                            .ok_or("Bluetooth service unavailable".to_string())
-                            .and_then(|w| {
-                                w.commands
-                                    .try_send(bluetooth::Command::Power(matches!(
-                                        action,
-                                        RadioAction::On
-                                    )))
-                                    .map_err(|_| "Bluetooth busy".into())
-                            }),
+                        (Radio::Bluetooth, RadioAction::On | RadioAction::Off) => {
+                            rt.bluetooth_off_by_user = matches!(action, RadioAction::Off);
+                            if rt.bluetooth_off_by_user {
+                                rt.lost_peer = None;
+                            }
+                            rt.bluetooth
+                                .as_ref()
+                                .ok_or("Bluetooth service unavailable".to_string())
+                                .and_then(|w| {
+                                    w.commands
+                                        .try_send(bluetooth::Command::Power(matches!(
+                                            action,
+                                            RadioAction::On
+                                        )))
+                                        .map_err(|_| "Bluetooth busy".into())
+                                })
+                        }
                     };
                     r.map(|_| json!({"accepted":true,"radio":radio,"action":action}))
                 }
@@ -1938,13 +1952,17 @@ impl MainLoop {
     fn observations(&mut self, rt: &mut Runtime) {
         if self.workload_tick.elapsed() >= Duration::from_secs(1) {
             self.workload_tick = Instant::now();
+            // Not inside the `||`: the guard has to see every count.
+            let xrun_heavy = self
+                .xrun_guard
+                .heavy(self.log.metric("audio_xruns"), Instant::now());
             rt.playback_hints
                 .publish(reborn_platform::workload::playback_class(
                     matches!(
                         rt.model.playback,
                         PlaybackState::Playing | PlaybackState::Buffering
                     ),
-                    rt.model.settings.playback_heavy(),
+                    rt.model.settings.playback_heavy() || xrun_heavy,
                     false, // The scanner owns its independent scoped lease.
                 ));
         }
@@ -1990,14 +2008,20 @@ impl MainLoop {
                     let _ = storage::mount_sd();
                 }
                 if !sd && self.last_sd {
-                    rt.pause();
+                    // Only a song on the card goes with it; internal storage
+                    // and stations play on.
+                    if rt.model.current_on_sd_card() {
+                        rt.pause();
+                    }
                     if !storage::platform_manages_media() {
                         let _ = storage::unmount_sd();
                     }
                 }
                 self.last_sd = sd;
                 if sources != rt.model.sources {
-                    rt.abandon_pending_reconfiguration();
+                    // A song still starting would finish into the model the
+                    // source change rewrites: stop it too, not just roll back.
+                    rt.cancel_pending_start();
                     let old = rt.model.sources.clone();
                     for s in &sources {
                         if !old.iter().any(|v| v.id == s.id) {
@@ -2015,7 +2039,11 @@ impl MainLoop {
                     for s in &old {
                         if !sources.iter().any(|v| v.id == s.id) {
                             if matches!(s.kind, reborn_core::MediaSource::SdCard(_)) {
-                                rt.ui.flash("SD card removed");
+                                rt.ui.flash(if storage::sd_lent() {
+                                    "SD card opened on the computer"
+                                } else {
+                                    "SD card removed"
+                                });
                             }
                             self.log.add("sd_removals", 1.);
                             self.log.emit(
@@ -2030,10 +2058,12 @@ impl MainLoop {
                     }
                     let g = rt.model.generation;
                     rt.model.apply(Event::SourceChanged(sources.clone()));
+                    rt.retry_saved_skin();
                     rt.ui.invalidate_catalog();
                     if let Some(worker) = &mut rt.thumbs {
                         worker.forget_failures();
                     }
+                    track_art::sources_changed(&mut rt.resume_art);
                     if g != rt.model.generation {
                         rt.playback.stop(rt.model.generation)
                     }
@@ -2115,9 +2145,9 @@ impl MainLoop {
                             | reborn_core::PlatformTask::UpdateRollback
                     )
                 )
-                && rt.model.settings.screen_timeout_seconds != 0
+                && rt.model.effective_screen_timeout() != 0
                 && rt.last_activity.elapsed().as_secs()
-                    >= rt.model.settings.screen_timeout_seconds as u64
+                    >= rt.model.effective_screen_timeout() as u64
             {
                 let _ = rt.effect(Effect::ScreenSleep);
             }
@@ -2178,6 +2208,11 @@ impl MainLoop {
                 ),
                 self.render_time.elapsed(),
             )
+        };
+        let interval = if rt.sleep_fade_near() {
+            interval.min(Duration::from_millis(50))
+        } else {
+            interval
         };
         let quiet = !prewarming
             && self.monitor.is_none()

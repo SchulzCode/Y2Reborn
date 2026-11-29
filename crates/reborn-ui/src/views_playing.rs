@@ -103,10 +103,7 @@ pub fn now_playing(
     let source_offline = !radio
         && !m.sources.is_empty()
         && !m.sources.iter().any(|s| s.id == t.source_id && s.online);
-    if source_offline
-        || m.playback == PlaybackState::Error
-        || m.playback == PlaybackState::Buffering
-    {
+    if source_offline || m.playback == PlaybackState::Error || starting(m) {
         let note = if source_offline {
             "SD card removed · reinsert it"
         } else if m.playback == PlaybackState::Error && radio {
@@ -126,7 +123,7 @@ pub fn now_playing(
         // How far into the book, how long it still runs.
         let info = b.left();
         let mut x = 222.;
-        if (b.speed - 1.).abs() > 0.01 {
+        if (b.speed - 1.).abs() > 0.005 {
             let label = format!("{}×", crate::speed_label(b.speed));
             x += components::tag(c, x, info_cy, &label, accent) + 8.;
         }
@@ -281,9 +278,17 @@ pub(crate) fn sleep_note(m: &AppModel) -> Option<String> {
         match crate::sleep_label(m, m.book_part().is_some()).as_str() {
             "End of Chapter" => "Sleeps after chapter".to_owned(),
             "End of Song" => "Sleeps after song".to_owned(),
+            "End of Book" => "Sleeps after book".to_owned(),
+            "End of Queue" => "Sleeps after queue".to_owned(),
             minutes => format!("Sleeps in {minutes}"),
         },
     )
+}
+
+/// A song is being opened, so the info line says "Starting…". Not when the song on screen is
+/// opened again after a seek: the quality tag stays and does not flash orange (#151).
+pub(crate) fn starting(m: &AppModel) -> bool {
+    m.playback == PlaybackState::Buffering && !m.reopening
 }
 
 /// `FLAC · 96 KHZ`: what the file is, in a sentence the listener understands.

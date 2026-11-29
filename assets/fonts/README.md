@@ -14,8 +14,11 @@ Every `text::Face` is one weight at one pixel size, so glyphs are drawn 1:1 on
 the pixel grid rather than scaled from one bitmap. The exact sets cover basic
 and extended Latin (U+0020–017F), common punctuation and the euro sign; the
 fallback page adds the rest of Latin Extended-B, Greek, Cyrillic, arrows and
-U+FFFD, which stands in for anything else (CJK, emoji and shaping are not
-supported). `provenance.json` records the font file hashes, set sizes and page
+U+FFFD. Characters no page has come from the runtime fallback fonts the
+image installs (Noto Sans CJK, Noto Emoji, Noto Sans Symbols and Symbols 2),
+rasterised at the face's size into a runtime glyph page; emoji sequences are
+shaped with the fonts' own ligatures (`crates/reborn-ui/src/clusters.rs`,
+`glyph_cache.rs`). U+FFFD stands in for anything no font has. `provenance.json` records the font file hashes, set sizes and page
 heights. `crates/reborn-ui/src/fontdata.rs` holds the matching metrics.
 
 Regenerate everything (fonts and `assets/icons`) with

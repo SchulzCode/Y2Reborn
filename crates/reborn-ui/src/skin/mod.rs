@@ -362,6 +362,11 @@ pub(crate) enum Flag {
     Last,
     Odd,
     Scrollbar,
+    // The screen under the drawing, and what changed the volume last (Y2Reborn #143).
+    /// One of `LAYOUTS` (its index) is the current screen's own layout or its category.
+    Screen(u8),
+    VolumeWheel,
+    VolumeButtons,
 }
 
 const FLAGS: &[(&str, Flag, bool)] = &[
@@ -412,7 +417,19 @@ const FLAGS: &[(&str, Flag, bool)] = &[
     ("last", Flag::Last, true),
     ("odd", Flag::Odd, true),
     ("scrollbar", Flag::Scrollbar, true),
+    ("volume_wheel", Flag::VolumeWheel, false),
+    ("volume_buttons", Flag::VolumeButtons, false),
 ];
+
+/// `screen_<name>`: a screen condition for one of the screens a skin can describe (not an overlay).
+pub(crate) fn screen_flag(name: &str) -> Option<Flag> {
+    let screen = name.strip_prefix("screen_")?;
+    let overlays = LAYOUTS.iter().position(|l| *l == "sheet")?;
+    LAYOUTS[..overlays]
+        .iter()
+        .position(|l| *l == screen)
+        .map(|i| Flag::Screen(i as u8))
+}
 
 /// Alternatives (`|`) of conjunctions (`&`) of possibly negated flags.
 pub(crate) type Cond = Vec<Vec<(bool, Flag)>>;
@@ -434,6 +451,18 @@ pub(crate) enum IconRef {
     },
     /// Repeat or Repeat One, as set.
     RepeatMode,
+}
+
+/// How a bar's `fill_image` covers the filled part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum FillMode {
+    /// Stretched over it (with `slice`, the edges kept).
+    #[default]
+    Stretch,
+    /// Drawn at the bar's full size and shown only as far as the value: the picture is revealed.
+    Reveal,
+    /// Repeated at its own size along the filled part.
+    Tile,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -492,6 +521,8 @@ pub(crate) enum El {
         src: [u16; 4],
         slice: Option<[u16; 4]>,
         tint: Paint,
+        /// A sprite sheet: `frames` pictures side by side, shown `fps` a second (Y2Reborn #141).
+        frames: Option<(u16, f32)>,
     },
     Text {
         b: Bx,
@@ -521,6 +552,8 @@ pub(crate) enum El {
         knob: Option<(Paint, f32)>,
         track_picture: Option<Sliced>,
         fill_picture: Option<Sliced>,
+        /// How `fill_image` covers the filled part (Y2Reborn #140).
+        fill_mode: FillMode,
     },
     Art {
         b: Bx,
@@ -574,6 +607,17 @@ pub(crate) struct IndicatorLook {
 pub(crate) struct Node {
     pub when: Option<Cond>,
     pub el: El,
+    /// Turned about a point (`angle`, `origin`; Y2Reborn #186).
+    pub turn: Option<Turn>,
+}
+
+/// A rotation: `angle` in radians (clockwise on screen) about `x y`, in the element's own
+/// coordinates (before its row's, group's or part's corner is added).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Turn {
+    pub angle: f32,
+    pub x: f32,
+    pub y: f32,
 }
 
 /// The screens and overlays a skin may describe.
@@ -653,6 +697,11 @@ pub struct Skin {
     pub(crate) fonts: Vec<atlas::Font>,
     /// Album covers keep square corners (`cover_shape`, Y2Reborn #100).
     pub square_covers: bool,
+    /// The skin's own pictures for Reborn's icons (`icons`, Y2Reborn #164), by icon.
+    pub(crate) icons: Vec<(Icon, Sliced)>,
+    /// The picture shown where a song has no cover (`images.no_cover`, Y2Reborn #164).
+    pub(crate) no_cover: Option<[u16; 4]>,
+
     pub atlas: Vec<u8>,
     pub atlas_width: usize,
     pub atlas_height: usize,
@@ -695,6 +744,10 @@ impl Skin {
             })
         }
         self.layouts.get(key).and_then(|l| find(l))
+    }
+    /// The skin's picture for `icon`, when it brings one.
+    pub(crate) fn icon(&self, icon: Icon) -> Option<Sliced> {
+        self.icons.iter().find(|(i, _)| *i == icon).map(|(_, p)| *p)
     }
     pub fn layout_names(&self) -> Vec<&'static str> {
         let mut names: Vec<_> = self.layouts.keys().copied().collect();

@@ -24,6 +24,7 @@ pub const SUBSYSTEMS: &[&str] = &[
     "media",
     "ffmpeg",
     "playback",
+    "sleep_timer",
     "audio",
     "alsa",
     "bluetooth",

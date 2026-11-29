@@ -46,10 +46,11 @@ impl Files for Mem {
 
 const CLASSIC: &str = include_str!("../../../../skins/classic/skin.json");
 /// Every shipped skin's manifest.
-const SHIPPED: [&str; 17] = [
+const SHIPPED: [&str; 19] = [
     include_str!("../../../../skins/big-type/skin.json"),
     include_str!("../../../../skins/bunny-bow/skin.json"),
     include_str!("../../../../skins/cassette/skin.json"),
+    include_str!("../../../../skins/gilded-grove/skin.json"),
     include_str!("../../../../skins/classic/skin.json"),
     include_str!("../../../../skins/luna-xp/skin.json"),
     include_str!("../../../../skins/mini-blue/skin.json"),
@@ -60,6 +61,7 @@ const SHIPPED: [&str; 17] = [
     include_str!("../../../../skins/nano-glass/skin.json"),
     include_str!("../../../../skins/neon/skin.json"),
     include_str!("../../../../skins/paper/skin.json"),
+    include_str!("../../../../skins/pixel-quest/skin.json"),
     include_str!("../../../../skins/terminal/skin.json"),
     include_str!("../../../../skins/walkman/skin.json"),
     include_str!("../../../../skins/winamp/skin.json"),
@@ -1081,10 +1083,329 @@ fn the_guides_example_skins_together_use_every_part_of_the_engine() {
         "text.align=right",
         "text.case=upper",
         "text.case=lower",
+        "bar.fill_mode=reveal",
+        "bar.fill_mode=tile",
     ] {
         if !used.contains(fixed) {
             missing.push(fixed.into());
         }
     }
     assert!(missing.is_empty(), "no example skin shows: {missing:?}");
+}
+
+/// Quads drawn in a skin's colour `color` (exact).
+fn coloured(quads: &[reborn_graphics::Quad], color: u32) -> Vec<&reborn_graphics::Quad> {
+    quads.iter().filter(|q| q.color == color).collect()
+}
+
+/// Y2Reborn #186: any element but a list can be turned about its middle or a named point; it is
+/// drawn as a warped quad, so pictures, text and covers turn with it.
+#[test]
+fn elements_turn_about_their_middle_or_their_origin() {
+    let skin = compile_test(
+        r##"{"now_playing": [
+          {"type": "rect", "x": 100, "y": 100, "w": 40, "h": 20, "color": "#FF0000", "angle": 90},
+          {"type": "rect", "x": 300, "y": 100, "w": 40, "h": 20, "color": "#00FF00", "angle": 90, "origin": [300, 100]}
+        ]}"##,
+    )
+    .unwrap();
+    let ui = skinned(skin);
+    let quads = ui.draw(&model(Screen::NowPlaying), &[], false);
+    let red = coloured(&quads, 0xFF00_00FF);
+    let w = red[0].warp.expect("turned").corners;
+    // Its middle (120, 110) stays; the 40 x 20 box now stands 20 wide and 40 tall.
+    let close = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01;
+    assert!(close(w[0], [130., 90.]), "{w:?}");
+    assert!((red[0].w - 20.).abs() < 0.01 && (red[0].h - 40.).abs() < 0.01);
+    let green = coloured(&quads, 0x00FF_00FF);
+    let w = green[0].warp.unwrap().corners;
+    assert!(
+        close(w[0], [300., 100.]) && close(w[1], [300., 140.]),
+        "{w:?}"
+    );
+    for (screens, problem) in [
+        (
+            r##"{"list": [{"type": "list", "x": 0, "y": 0, "w": 10, "rows": 1, "row_height": 10, "angle": 5, "row": [{"type": "text", "w": 10, "h": 10, "text": "{label}"}]}]}"##,
+            "has no field \"angle\"",
+        ),
+        (
+            r##"{"list": [{"type": "rect", "w": 1, "h": 1, "color": "text", "origin": [0, 0]}]}"##,
+            "\"origin\" needs \"angle\"",
+        ),
+        (
+            r##"{"list": [{"type": "rect", "w": 1, "h": 1, "color": "text", "angle": 400}]}"##,
+            "-360 to 360",
+        ),
+    ] {
+        let error = compile_test(screens).unwrap_err();
+        assert!(error.contains(problem), "{error}");
+    }
+}
+
+/// Y2Reborn #186: a cover rounds to a circle at half its size (corners beyond the largest mask).
+#[test]
+fn a_cover_with_half_its_size_as_radius_is_a_circle() {
+    let skin = compile_test(
+        r##"{"now_playing": [{"type": "art", "x": 0, "y": 40, "size": 200, "radius": 100}]}"##,
+    )
+    .unwrap();
+    let ui = skinned(skin);
+    let quads = ui.draw(&model(Screen::NowPlaying), &[], false);
+    // Four corners of 100 px in the background colour, one in each quarter.
+    let corners: Vec<_> = quads
+        .iter()
+        .filter(|q| q.tex == reborn_graphics::Tex::Mask && q.w == 100. && q.h == 100.)
+        .collect();
+    assert_eq!(corners.len(), 4);
+}
+
+/// Y2Reborn #141: a sprite sheet steps through its frames; the frame loop keeps drawing while one
+/// is on screen and stops when none is.
+#[test]
+fn a_sprite_sheet_steps_its_frames_while_it_shows() {
+    let sheet = files().with("images/dance.png", b"64x16");
+    let text = manifest(
+        r##"{"now_playing": [{"type": "image", "if": "playing", "x": 10, "y": 50, "w": 16, "h": 16, "image": "dance", "frames": 4, "fps": 15}]}"##,
+    )
+    .replace(r#""bar": "images/bar.png""#, r#""bar": "images/bar.png", "dance": "images/dance.png""#);
+    let skin = compile("test", &text, &sheet).unwrap();
+    let ui = skinned(skin);
+    let mut m = model(Screen::NowPlaying);
+    let tracks = library(1);
+    m.queue = vec![tracks[0].clone()];
+    m.queue_position = 0;
+    m.playback = PlaybackState::Playing;
+    let frame = |ui: &Ui, m: &AppModel| {
+        let quads = ui.draw(m, &tracks, false);
+        let q = quads
+            .iter()
+            .find(|q| q.tex == reborn_graphics::Tex::Skin && q.w == 16.);
+        q.map(|q| q.src)
+    };
+    let first = frame(&ui, &m).expect("drawn");
+    assert_eq!(first[2], 16, "one frame of the 64 px sheet");
+    assert!(ui.animating());
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..40 {
+        seen.insert(frame(&ui, &m).unwrap()[0]);
+        std::thread::sleep(std::time::Duration::from_millis(17));
+    }
+    assert!(seen.len() >= 2, "it steps: {seen:?}");
+    m.playback = PlaybackState::Paused;
+    assert!(frame(&ui, &m).is_none());
+    assert!(!ui.animating(), "no sheet on screen, no redraws");
+    for (images, element, problem) in [
+        ("64x16", r#""frames": 5"#, "not 5 frames"),
+        ("64x16", r#""fps": 4"#, "\"fps\" needs \"frames\""),
+        ("64x16", r#""frames": 4, "fps": 60"#, "\"fps\" is 0.5 to 15"),
+        ("64x16", r#""frames": 1"#, "2 to 64"),
+    ] {
+        let files = files().with("images/dance.png", images.as_bytes());
+        let text = manifest(&format!(
+            r##"{{"now_playing": [{{"type": "image", "w": 16, "h": 16, "image": "dance", {element}}}]}}"##
+        ))
+        .replace(r#""bar": "images/bar.png""#, r#""bar": "images/bar.png", "dance": "images/dance.png""#);
+        let error = compile("test", &text, &files).unwrap_err();
+        assert!(error.contains(problem), "{error}");
+    }
+}
+
+/// Y2Reborn #140: a bar's picture can be revealed as the value grows, or repeated along it.
+#[test]
+fn a_bar_reveals_or_tiles_its_fill_picture() {
+    let files = files()
+        .with("images/word.png", b"200x10")
+        .with("images/dot.png", b"10x10");
+    let text = manifest(
+        r##"{"volume": [
+          {"type": "bar", "x": 0, "y": 0, "w": 200, "h": 10, "value": "volume", "fill_image": "word", "fill_mode": "reveal"},
+          {"type": "bar", "x": 0, "y": 20, "w": 200, "h": 20, "value": "volume", "fill_image": "dot", "fill_mode": "tile"}
+        ]}"##,
+    )
+    .replace(
+        r#""bar": "images/bar.png""#,
+        r#""bar": "images/bar.png", "word": "images/word.png", "dot": "images/dot.png""#,
+    );
+    let skin = compile("test", &text, &files).unwrap();
+    let word = skin.layout("volume").map(|l| match &l[0].el {
+        El::Bar { fill_picture, .. } => fill_picture.unwrap().0,
+        _ => unreachable!(),
+    });
+    let mut ui = skinned(skin);
+    let mut m = model(Screen::Home);
+    m.settings.volume = 25;
+    ui.show_volume();
+    let quads = ui.draw(&m, &[], false);
+    let word = word.unwrap();
+    // A quarter of the bar shows a quarter of the word, unstretched.
+    let shown = quads
+        .iter()
+        .find(|q| q.tex == reborn_graphics::Tex::Skin && q.src[0] == word[0] && q.src[1] == word[1])
+        .unwrap();
+    assert_eq!((shown.w, shown.src[2]), (50., 50));
+    // The dot (10 x 10) at the bar's 20 px height steps 20 px: 50 px fill = 3 copies, the last cut.
+    let dots: Vec<_> = quads
+        .iter()
+        .filter(|q| q.tex == reborn_graphics::Tex::Skin && q.y == 20.)
+        .collect();
+    assert_eq!(dots.len(), 3);
+    assert_eq!((dots[2].w, dots[2].src[2]), (10., 5));
+    let error = compile_test(
+        r##"{"volume": [{"type": "bar", "w": 10, "h": 10, "value": "volume", "fill_mode": "tile"}]}"##,
+    )
+    .unwrap_err();
+    assert!(error.contains("needs \"fill_image\""), "{error}");
+}
+
+/// Y2Reborn #143: elements can depend on the screen under them (also in overlays) and on whether
+/// the wheel or the volume buttons changed the volume.
+#[test]
+fn the_screen_and_the_volume_input_are_conditions() {
+    let skin = compile_test(
+        r##"{"volume": [
+          {"type": "rect", "if": "screen_now_playing & volume_wheel", "x": 0, "y": 0, "w": 10, "h": 10, "color": "#FF0000"},
+          {"type": "rect", "if": "!screen_now_playing & volume_buttons", "x": 0, "y": 0, "w": 10, "h": 10, "color": "#00FF00"},
+          {"type": "rect", "if": "screen_list", "x": 0, "y": 0, "w": 10, "h": 10, "color": "#0000FF"}
+        ],
+        "now_playing": [{"type": "text", "w": 10, "h": 10, "text": "{title}"}],
+        "list": [{"type": "text", "w": 10, "h": 10, "text": "{screen}"}]}"##,
+    )
+    .unwrap();
+    let mut ui = skinned(skin);
+    let tracks = library(3);
+    let mut m = model(Screen::NowPlaying);
+    m.queue = vec![tracks[0].clone()];
+    m.queue_position = 0;
+    let effect = ui.action(&mut m, &tracks, reborn_core::Action::WheelClockwise(1));
+    assert!(matches!(effect, Effect::AdjustVolume(_)), "{effect:?}");
+    assert!(ui.volume_wheel);
+    ui.show_volume();
+    let quads = ui.draw(&m, &tracks, false);
+    assert_eq!(coloured(&quads, 0xFF00_00FF).len(), 1);
+    assert!(coloured(&quads, 0x00FF_00FF).is_empty());
+    let mut m = model(Screen::Tracks);
+    ui.action(&mut m, &tracks, reborn_core::Action::VolumeUp);
+    assert!(!ui.volume_wheel);
+    let quads = ui.draw(&m, &tracks, false);
+    assert!(coloured(&quads, 0xFF00_00FF).is_empty());
+    assert_eq!(coloured(&quads, 0x00FF_00FF).len(), 1);
+    assert_eq!(coloured(&quads, 0x0000_FFFF).len(), 1, "Songs is a list");
+    let error = compile_test(
+        r##"{"list": [{"type": "rect", "if": "screen_volume", "w": 1, "h": 1, "color": "text"}]}"##,
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("unknown condition \"screen_volume\""),
+        "{error}"
+    );
+}
+
+/// Y2Reborn #164: Reborn's icons in the skin's pictures, and its own picture for no cover.
+#[test]
+fn a_skin_can_draw_reborns_icons_and_the_missing_cover() {
+    let files = files()
+        .with("images/bt.png", b"16x16")
+        .with("images/none.png", b"40x40");
+    let text = manifest(
+        r##"{"now_playing": [
+          {"type": "icon", "x": 0, "y": 0, "size": 24, "icon": "bluetooth", "color": "#FF0000"},
+          {"type": "art", "x": 100, "y": 100, "size": 120}
+        ]}"##,
+    )
+    .replace(
+        r#""bar": "images/bar.png""#,
+        r#""bar": "images/bar.png", "bt": "images/bt.png", "no_cover": "images/none.png""#,
+    )
+    .replace(r#""parts":"#, r#""icons": {"bluetooth": "bt"}, "parts":"#);
+    let skin = compile("test", &text, &files).unwrap();
+    let ui = skinned(skin);
+    let quads = ui.draw(&model(Screen::NowPlaying), &[], false);
+    let icon = quads
+        .iter()
+        .find(|q| q.w == 24. && q.h == 24.)
+        .expect("the icon");
+    assert_eq!(
+        (icon.tex, icon.color),
+        (reborn_graphics::Tex::Skin, 0xFF00_00FF)
+    );
+    assert!(quads
+        .iter()
+        .any(|q| q.tex == reborn_graphics::Tex::Skin && q.w == 120. && q.x == 100.));
+    let error = compile(
+        "test",
+        &text.replace(r#""bluetooth": "bt""#, r#""teapot": "bt""#),
+        &files,
+    )
+    .unwrap_err();
+    assert!(error.contains("unknown icon \"teapot\""), "{error}");
+}
+
+/// Y2Reborn #114: a skin's list glides like Reborn's own (one row more on each side, the
+/// highlight on its own) unless Smooth Scrolling is off.
+#[test]
+fn a_skins_list_glides_and_smooth_scrolling_turns_it_off() {
+    let tracks = library(30);
+    let mut ui = skinned(compile_test(LIST).unwrap());
+    ui.ui_motion = true;
+    let mut m = model(Screen::Tracks);
+    let accent = 0x2A69_D2FF;
+    let highlight_y = |ui: &mut Ui, m: &AppModel| {
+        let quads = ui.draw(m, &tracks, false);
+        coloured(&quads, accent)
+            .iter()
+            .find(|q| q.w == 480.)
+            .map(|q| q.y)
+            .unwrap()
+    };
+    assert_eq!(highlight_y(&mut ui, &m), 30.);
+    ui.action(&mut m, &tracks, reborn_core::Action::NavigateDown);
+    // On its way from the first row to the second.
+    let y = highlight_y(&mut ui, &m);
+    assert!(y < 70., "glides: {y}");
+    // The row below the window is drawn to slide in, hidden while the list rests.
+    let quads = ui.draw(&m, &tracks, false);
+    assert!(quads
+        .iter()
+        .any(|q| q.y >= 190. && q.y < 230. && q.color & 0xFF == 0));
+    m.settings.smooth_scrolling = false;
+    ui.action(&mut m, &tracks, reborn_core::Action::NavigateDown);
+    assert_eq!(highlight_y(&mut ui, &m), 110., "jumps");
+}
+
+/// The shipped skins keep their focused row in a part (`row_focused`): its leading highlight glides.
+#[test]
+fn a_highlight_inside_a_part_glides_too() {
+    let tracks = library(30);
+    let skin = compile_test(
+        r##"{"list": [{"type": "list", "x": 0, "y": 30, "w": 480, "rows": 4, "row_height": 40,
+           "row": [{"type": "text", "x": 10, "y": 0, "w": 300, "h": 40, "text": "{label}"}],
+           "focused": [{"type": "part", "name": "focused"}]}]}"##,
+    )
+    .unwrap_err();
+    assert!(skin.contains("no part named"), "{skin}");
+    let text = manifest(
+        r##"{"list": [{"type": "list", "x": 0, "y": 30, "w": 480, "rows": 4, "row_height": 40,
+           "row": [{"type": "text", "x": 10, "y": 0, "w": 300, "h": 40, "text": "{label}"}],
+           "focused": [{"type": "part", "name": "focused"}]}]}"##,
+    )
+    .replace(
+        r#""parts": {"#,
+        r##""parts": {"focused": [{"type": "rect", "x": 0, "y": 0, "w": 480, "h": 40, "color": "accent"},
+            {"type": "text", "x": 10, "y": 0, "w": 300, "h": 40, "text": "{label}", "color": "white"}], "##,
+    );
+    let mut ui = skinned(compile("test", &text, &files()).unwrap());
+    ui.ui_motion = true;
+    let mut m = model(Screen::Tracks);
+    let accent = 0x2A69_D2FF;
+    let y = |ui: &mut Ui, m: &AppModel| {
+        let quads = ui.draw(m, &tracks, false);
+        coloured(&quads, accent)
+            .iter()
+            .find(|q| q.w == 480.)
+            .map(|q| q.y)
+            .unwrap()
+    };
+    assert_eq!(y(&mut ui, &m), 30.);
+    ui.action(&mut m, &tracks, reborn_core::Action::NavigateDown);
+    assert!(y(&mut ui, &m) < 70., "glides inside the part");
 }

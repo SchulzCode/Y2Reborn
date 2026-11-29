@@ -42,6 +42,8 @@
       { "type": "part", "name": "titlebar" },
       { "type": "text", "x": 38, "y": 0, "w": 250, "h": 36, "text": "{screen}", "font": "S15" },
       { "type": "art", "x": 16, "y": 52, "size": 196, "source": "current", "radius": 14 },
+      { "type": "rect", "if": "playing", "x": 160, "y": 58, "w": 52, "h": 20, "color": "accent", "radius": 4, "angle": 12 },
+      { "type": "text", "if": "playing", "x": 160, "y": 58, "w": 52, "h": 20, "text": "NOW", "font": "S13", "color": "bg", "align": "center", "angle": 12, "origin": [186, 68] },
       { "type": "text", "x": 230, "y": 56, "w": 234, "h": 0, "lines": 2, "text": "{title}", "font": "title" },
       { "type": "text", "x": 230, "y": 128, "w": 234, "h": 24, "text": "{artist}", "font": "R17", "color": "muted" },
       { "type": "text", "x": 230, "y": 154, "w": 234, "h": 22, "text": "{album}", "font": "R15", "color": "dim" },

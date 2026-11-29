@@ -103,6 +103,7 @@ impl Runtime {
                 | Effect::WifiDisconnect
                 | Effect::BluetoothPower
                 | Effect::BluetoothScan
+                | Effect::BluetoothName(_)
                 | Effect::ConfirmPairing(_)
                 | Effect::ScreenSleep
                 | Effect::ScreenWake
@@ -208,17 +209,27 @@ impl Runtime {
             })?,
             Effect::WifiSaved(id) => self.send_wifi(wifi::Command::Saved(id))?,
             Effect::WifiForget(id) => self.send_wifi(wifi::Command::Forget(id))?,
-            Effect::BluetoothPower => self
-                .bluetooth
-                .as_ref()
-                .ok_or("Bluetooth unavailable")?
-                .commands
-                .try_send(bluetooth::Command::Power(!self.bt_state.powered))
-                .map_err(|_| "Bluetooth busy")?,
+            Effect::BluetoothPower => {
+                let on = !self.bt_state.powered;
+                self.bluetooth
+                    .as_ref()
+                    .ok_or("Bluetooth unavailable")?
+                    .commands
+                    .try_send(bluetooth::Command::Power(on))
+                    .map_err(|_| "Bluetooth busy")?;
+                self.bluetooth_off_by_user = !on;
+            }
             Effect::BluetoothScan => self.on_bluetooth_scan()?,
             Effect::BluetoothDevice { path, operation } => {
                 self.on_bluetooth_device(path, operation)?
             }
+            Effect::BluetoothName(name) => self
+                .bluetooth
+                .as_ref()
+                .ok_or("Bluetooth unavailable")?
+                .commands
+                .try_send(bluetooth::Command::Name(name))
+                .map_err(|_| "Bluetooth busy")?,
             Effect::Output(o) => self.switch(o)?,
             Effect::ConfirmPairing(ok) => self
                 .bluetooth
@@ -264,7 +275,7 @@ impl Runtime {
             Effect::SetBrightness(percent) => {
                 self.model.settings.brightness = percent.clamp(reborn_core::BRIGHTNESS_MIN, 100);
                 if !self.headless {
-                    power::set_brightness(self.model.settings.brightness)?;
+                    power::set_brightness(self.model.effective_brightness())?;
                 }
                 self.checkpoint();
             }
@@ -320,6 +331,14 @@ impl Runtime {
                 self.model.settings.audiobooks_on_home = on;
                 self.checkpoint();
             }
+            Effect::SetAudiobookSeries(on) => {
+                self.model.settings.audiobook_series = on;
+                self.checkpoint();
+            }
+            Effect::SetSmoothScrolling(on) => {
+                self.model.settings.smooth_scrolling = on;
+                self.checkpoint();
+            }
             Effect::SetBookFinished(key, finished) => self.set_book_finished(&key, finished)?,
             Effect::ForgetBook(key) => self.forget_book(&key)?,
             Effect::LoadChapters(key) => {
@@ -348,6 +367,12 @@ impl Runtime {
             }
             Effect::SetScreenTimeout(seconds) => {
                 self.model.settings.screen_timeout_seconds = seconds;
+                self.checkpoint();
+            }
+            Effect::SetBatterySaver(choice) => {
+                let saver = self.model.battery_saver_active();
+                self.model.settings.battery_saver = choice;
+                self.follow_battery_saver(saver);
                 self.checkpoint();
             }
             Effect::SetTimeZone(zone) => {

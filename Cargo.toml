@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/*", "app/reborn"]
 
 [workspace.package]
-version = "1.0.0-beta.9.3.35"
+version = "1.0.0-beta.9.3.44"
 edition = "2021"
 rust-version = "1.99"
 license = "MIT"
@@ -25,3 +25,12 @@ lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
 panic = "unwind"
+
+# Host builds (cargo test, clippy, the gate) keep only line tables: a panic backtrace still names file and
+# line, and full debug info made every copy of every test binary several times larger (target/debug of
+# Y2Reborn had reached 197 GB, of the platform 13 GB, 2026-11-28). Dependencies are never stepped through.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

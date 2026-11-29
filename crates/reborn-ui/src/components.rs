@@ -927,7 +927,11 @@ pub fn initials_tile(c: &mut Canvas, name: &str, x: f32, y: f32, size: f32) {
         .flat_map(char::to_uppercase)
         .collect();
     let initials = if initials.is_empty() {
-        name.chars().take(1).flat_map(char::to_uppercase).collect()
+        // A name of emoji only: its first one, whole (a flag, a skin tone).
+        crate::clusters::clusters(name)
+            .next()
+            .map(str::to_uppercase)
+            .unwrap_or_default()
     } else {
         initials
     };

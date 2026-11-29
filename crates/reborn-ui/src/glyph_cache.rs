@@ -1,7 +1,8 @@
 //! Runtime glyphs: characters the built-in Open Sans pages lack (Japanese,
-//! Chinese, Korean and whatever else Noto Sans CJK carries), rasterised on
-//! first draw at a face's exact pixel size into the shared 1024x1024 coverage
-//! page (`reborn_graphics::glyph_page`), which the renderer uploads.
+//! Chinese, Korean, symbols and emoji, from the fallback fonts
+//! `reborn_graphics::FallbackFont`), rasterised on first draw at a face's
+//! exact pixel size into the shared 1024x1024 coverage page
+//! (`reborn_graphics::glyph_page`), which the renderer uploads.
 //!
 //! Metrics come straight from the font (no rasterising), so `text::width`,
 //! `fit` and `wrap` agree with what is drawn. The page is packed in shelves of
@@ -11,14 +12,21 @@
 //! `GLYPHS_PER_FRAME` new glyphs are rasterised per frame; the rest are left
 //! blank for a frame and `pending()` asks the caller to draw again.
 //!
-//! The font is read through `reborn_graphics::cjk_font` the first time a
-//! character misses the built-in pages; without it nothing here exists and
-//! text keeps showing U+FFFD.
-use crate::skin::atlas;
-use reborn_graphics::{glyph_page, Quad, Tex, GLYPH_PAGE};
+//! A single character comes straight from the first font that has it. A
+//! cluster of several characters (an emoji ZWJ sequence, a flag, a keycap, a
+//! skin tone, a letter with an accent that has no composed form) is shaped
+//! with rustybuzz by the first font that has all of its characters, so the
+//! font's own ligatures and mark positions apply (Y2Reborn #213). Glyphs are
+//! therefore cached by font and glyph id, not by character.
+//!
+//! Each font is read through `reborn_graphics::fallback_font` the first time
+//! a character needs it; without any of them nothing here exists and text
+//! keeps showing U+FFFD.
+use crate::{clusters, skin::atlas};
+use reborn_graphics::{fallback_font, glyph_page, FallbackFont, Quad, Tex, GLYPH_PAGE};
 use std::{
     collections::HashMap,
-    sync::{Mutex, MutexGuard, OnceLock},
+    sync::{Arc, Mutex, MutexGuard, OnceLock},
     time::{Duration, Instant},
 };
 
@@ -30,10 +38,30 @@ pub const GLYPHS_PER_FRAME: usize = 48;
 /// A frame that never calls `begin_frame` still gets a fresh budget after this.
 const BUDGET_WINDOW: Duration = Duration::from_millis(250);
 
-/// A character of the CJK font at one pixel size.
+/// Fonts asked for a character or cluster shown as text, in order: CJK
+/// first (its forms match the CJK titles it was added for), then the symbol
+/// fonts; the emoji font last, for emoji with a text default (☺ ❤).
+const TEXT_ORDER: [FallbackFont; 4] = [
+    FallbackFont::Cjk,
+    FallbackFont::Symbols,
+    FallbackFont::Symbols2,
+    FallbackFont::Emoji,
+];
+/// Fonts asked for a cluster shown as an emoji (`clusters::prefers_emoji`).
+const EMOJI_ORDER: [FallbackFont; 4] = [
+    FallbackFont::Emoji,
+    FallbackFont::Cjk,
+    FallbackFont::Symbols,
+    FallbackFont::Symbols2,
+];
+/// Shaped clusters kept; the table starts over when it is full (titles with
+/// emoji are few, and reshaping one costs tens of microseconds).
+const SHAPED_MAX: usize = 512;
+
+/// A glyph of a fallback font at one pixel size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Runtime {
-    pub ch: char,
+    pub font: FallbackFont,
     pub px: u8,
     pub id: u16,
     /// Pen advance in pixels.
@@ -43,7 +71,8 @@ pub struct Runtime {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     pub px: u8,
-    pub ch: char,
+    pub font: FallbackFont,
+    pub id: u16,
 }
 
 /// Where a resident glyph is: its bitmap in the page (`w`/`h` 0 for a blank
@@ -248,41 +277,187 @@ impl GlyphCache {
     }
 }
 
-/// The CJK font, parsed once.
+/// A fallback font, parsed once. The variable fonts (Noto Emoji, Noto Sans
+/// Symbols) are used at their default instance, Regular.
 struct Font {
-    face: ttf_parser::Face<'static>,
+    face: rustybuzz::Face<'static>,
     units: f32,
 }
 
-fn font() -> Option<&'static Font> {
-    static FONT: OnceLock<Option<Font>> = OnceLock::new();
-    FONT.get_or_init(|| {
-        let data = reborn_graphics::cjk_font()?;
-        let face = ttf_parser::Face::parse(data, 0).ok()?;
-        let units = f32::from(face.units_per_em().max(1));
-        Some(Font { face, units })
-    })
-    .as_ref()
+impl Font {
+    fn glyph(&self, ch: char) -> Option<ttf_parser::GlyphId> {
+        self.face.glyph_index(ch).filter(|id| id.0 != 0)
+    }
+    /// Whether the font draws every character of `cluster` that draws at all.
+    fn covers(&self, cluster: &str) -> bool {
+        cluster
+            .chars()
+            .filter(|&c| !clusters::is_default_ignorable(c))
+            .all(|c| self.glyph(c).is_some())
+    }
+    fn scale(&self, px: u8) -> f32 {
+        f32::from(px) / self.units
+    }
+}
+
+fn font(which: FallbackFont) -> Option<&'static Font> {
+    static FONTS: OnceLock<[Option<Font>; 4]> = OnceLock::new();
+    let fonts = FONTS.get_or_init(|| {
+        FallbackFont::ALL.map(|which| {
+            let face = rustybuzz::Face::from_slice(fallback_font(which)?, 0)?;
+            let units = face.units_per_em().max(1) as f32;
+            Some(Font { face, units })
+        })
+    });
+    let at = FallbackFont::ALL.iter().position(|&f| f == which)?;
+    fonts[at].as_ref()
 }
 
 /// Whether the CJK font is installed and readable.
 pub fn available() -> bool {
-    font().is_some()
+    font(FallbackFont::Cjk).is_some()
 }
 
-/// `ch` from the CJK font at `px`, when the font has it.
+/// Whether `which` is installed and readable (tests skip without it).
+#[cfg(test)]
+pub fn has_font(which: FallbackFont) -> bool {
+    font(which).is_some()
+}
+
+fn order(emoji: bool) -> &'static [FallbackFont; 4] {
+    if emoji {
+        &EMOJI_ORDER
+    } else {
+        &TEXT_ORDER
+    }
+}
+
+/// `ch` from the first fallback font that has it, at `px`.
 pub fn lookup(ch: char, px: u8) -> Option<Runtime> {
-    let f = font()?;
-    let id = f.face.glyph_index(ch)?;
-    if id.0 == 0 {
+    order(clusters::presents_as_emoji(ch))
+        .iter()
+        .find_map(|&which| {
+            let f = font(which)?;
+            let id = f.glyph(ch)?;
+            let advance = f32::from(f.face.glyph_hor_advance(id).unwrap_or(0)) * f.scale(px);
+            Some(Runtime {
+                font: which,
+                px,
+                id: id.0,
+                advance,
+            })
+        })
+}
+
+/// A cluster laid out by one font, in font units (scaled per face size).
+#[derive(Debug, PartialEq)]
+pub struct Shaped {
+    font: FallbackFont,
+    glyphs: Box<[ShapedGlyph]>,
+    advance: i32,
+}
+
+/// One glyph of a shaped cluster, in font units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ShapedGlyph {
+    id: u16,
+    /// Pen position within the cluster.
+    pen: i32,
+    dx: i32,
+    /// Up from the baseline.
+    dy: i32,
+    advance: i32,
+}
+
+/// Shaped clusters by their text (`None`: no font has them all).
+type ShapedTable = Mutex<HashMap<Box<str>, Option<Arc<Shaped>>>>;
+
+/// One glyph of a shaped cluster: drawn `x` pixels right of the cluster's pen
+/// and `y` pixels above the baseline.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placement {
+    pub glyph: Runtime,
+    pub x: f32,
+    pub y: f32,
+}
+
+impl Shaped {
+    fn scale(&self, px: u8) -> f32 {
+        font(self.font).map_or(0., |f| f.scale(px))
+    }
+    /// Pen advance of the whole cluster in pixels.
+    pub fn advance(&self, px: u8) -> f32 {
+        self.advance as f32 * self.scale(px)
+    }
+    /// The cluster's glyphs at `px`.
+    pub fn placements(&self, px: u8) -> impl Iterator<Item = Placement> + '_ {
+        let k = self.scale(px);
+        self.glyphs.iter().map(move |g| Placement {
+            glyph: Runtime {
+                font: self.font,
+                px,
+                id: g.id,
+                advance: g.advance as f32 * k,
+            },
+            x: (g.pen + g.dx) as f32 * k,
+            y: g.dy as f32 * k,
+        })
+    }
+}
+
+/// `cluster` (several characters) shaped by the first fallback font that has
+/// all of them; `None` when no font does. Results are kept per cluster.
+pub fn shape(cluster: &str) -> Option<Arc<Shaped>> {
+    static SHAPED: OnceLock<ShapedTable> = OnceLock::new();
+    let table = SHAPED.get_or_init(Mutex::default);
+    let lock = || {
+        table
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    };
+    if let Some(hit) = lock().get(cluster) {
+        return hit.clone();
+    }
+    let shaped = order(clusters::prefers_emoji(cluster))
+        .iter()
+        .find_map(|&which| shape_with(which, cluster))
+        .map(Arc::new);
+    let mut table = lock();
+    if table.len() >= SHAPED_MAX {
+        table.clear();
+    }
+    table.insert(cluster.into(), shaped.clone());
+    shaped
+}
+
+fn shape_with(which: FallbackFont, cluster: &str) -> Option<Shaped> {
+    let f = font(which)?;
+    if !f.covers(cluster) {
         return None;
     }
-    let advance = f32::from(f.face.glyph_hor_advance(id).unwrap_or(0)) * f32::from(px) / f.units;
-    Some(Runtime {
-        ch,
-        px,
-        id: id.0,
-        advance,
+    let mut buffer = rustybuzz::UnicodeBuffer::new();
+    buffer.push_str(cluster);
+    buffer.guess_segment_properties();
+    let out = rustybuzz::shape(&f.face, &[], buffer);
+    let mut pen = 0;
+    let mut glyphs = Vec::with_capacity(out.len());
+    for (info, pos) in out.glyph_infos().iter().zip(out.glyph_positions()) {
+        // A glyph the font lacks after all (a sequence its tables break up
+        // into an unmapped piece): let the next font try.
+        let id = u16::try_from(info.glyph_id).ok().filter(|&id| id != 0)?;
+        glyphs.push(ShapedGlyph {
+            id,
+            pen,
+            dx: pos.x_offset,
+            dy: pos.y_offset,
+            advance: pos.x_advance,
+        });
+        pen += pos.x_advance;
+    }
+    Some(Shaped {
+        font: which,
+        glyphs: glyphs.into(),
+        advance: pen,
     })
 }
 
@@ -352,7 +527,11 @@ pub fn pending() -> bool {
 /// cannot be drawn this frame (budget spent, too large, or the page is full
 /// of glyphs on screen); the caller still advances the pen.
 pub fn place(g: Runtime) -> Option<Placed> {
-    let key = Key { px: g.px, ch: g.ch };
+    let key = Key {
+        px: g.px,
+        font: g.font,
+        id: g.id,
+    };
     let mut guard = state();
     let s = &mut *guard;
     if let Some(p) = s.cache.get(key) {
@@ -366,13 +545,12 @@ pub fn place(g: Runtime) -> Option<Placed> {
         s.pending = true;
         return None;
     }
-    let f = font()?;
-    let scale = f32::from(g.px) / f.units;
+    let f = font(g.font)?;
     let max = CLASSES[CLASSES.len() - 1] - 2;
     let coverage = atlas::coverage(
         &f.face,
         ttf_parser::GlyphId(g.id),
-        scale,
+        f.scale(g.px),
         &mut s.raster,
         max,
     );
@@ -405,7 +583,11 @@ mod tests {
     use super::*;
 
     fn key(ch: char) -> Key {
-        Key { px: 15, ch }
+        Key {
+            px: 15,
+            font: FallbackFont::Cjk,
+            id: u16::try_from(u32::from(ch)).expect("test characters are in the BMP"),
+        }
     }
 
     #[test]
@@ -428,7 +610,18 @@ mod tests {
         let b = c.insert(key('二'), 18, 10, 0, 9).unwrap();
         assert_eq!((b.x, b.y, b.edge), (20, 0, 20));
         // A larger glyph opens a shelf of its own class below.
-        let big = c.insert(Key { px: 28, ch: '三' }, 27, 28, 0, 25).unwrap();
+        let big = c
+            .insert(
+                Key {
+                    px: 28,
+                    ..key('三')
+                },
+                27,
+                28,
+                0,
+                25,
+            )
+            .unwrap();
         assert_eq!((big.x, big.y, big.edge), (0, 20, 32));
         // Too large for any class.
         assert_eq!(c.insert(key('四'), 70, 10, 0, 0), None);
@@ -472,18 +665,36 @@ mod tests {
         let mut c = GlyphCache::new(64, 32);
         c.insert(key('a'), 16, 16, 0, 0).unwrap();
         c.insert(key('b'), 16, 16, 0, 0).unwrap();
-        let big = Key { px: 28, ch: '大' };
+        let big = Key {
+            px: 28,
+            ..key('大')
+        };
         // 32-class needs a 32-high shelf: the 20-high shelf is too short.
         assert_eq!(c.insert(big, 25, 25, 0, 0), None);
         let mut c = GlyphCache::new(64, 40);
-        c.insert(Key { px: 36, ch: '大' }, 35, 35, 0, 0).unwrap();
+        c.insert(
+            Key {
+                px: 36,
+                ..key('大')
+            },
+            35,
+            35,
+            0,
+            0,
+        )
+        .unwrap();
         let small = c.insert(key('a'), 16, 16, 0, 0);
         assert_eq!(small, None, "no room and the big glyph is on screen");
         c.begin_frame();
         c.begin_frame();
         let small = c.insert(key('a'), 16, 16, 0, 0).unwrap();
         assert_eq!((small.x, small.y, small.edge), (0, 0, 20));
-        assert!(c.get(Key { px: 36, ch: '大' }).is_none());
+        assert!(c
+            .get(Key {
+                px: 36,
+                ..key('大')
+            })
+            .is_none());
         // The repurposed shelf holds 64 / 20 = 3 small cells.
         assert!(c.insert(key('b'), 16, 16, 0, 0).is_some());
         assert!(c.insert(key('c'), 16, 16, 0, 0).is_some());
@@ -524,7 +735,7 @@ mod tests {
     #[ignore]
     fn timing() {
         let started = Instant::now();
-        let Some(f) = font() else {
+        let Some(f) = font(FallbackFont::Cjk) else {
             eprintln!("CJK font not available; skipped");
             return;
         };
@@ -564,7 +775,17 @@ mod tests {
                 .unwrap()
                 .unwrap();
                 let cell = cache
-                    .insert(Key { px, ch }, cov.w, cov.h, cov.left, cov.top)
+                    .insert(
+                        Key {
+                            px,
+                            font: g.font,
+                            id: g.id,
+                        },
+                        cov.w,
+                        cov.h,
+                        cov.left,
+                        cov.top,
+                    )
                     .unwrap();
                 let mut block = vec![0u8; cell.edge * cell.edge];
                 for (row, line) in cov.alpha.chunks_exact(cov.w).enumerate() {

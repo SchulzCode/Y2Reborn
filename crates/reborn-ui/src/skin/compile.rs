@@ -1,9 +1,10 @@
 //! `skin.json` to a checked, drawable `Skin`. Pure: every file is fetched
 //! through `Files`, so the caller owns reading, path containment and decoding.
 use super::{
-    atlas, Align, ArtSource, Bx, Case, Cond, El, Files, FontRef, IconRef, IndicatorLook, Level,
-    ListSource, NativePart, Node, Paint, Palette, Scroll, Seg, Skin, Sliced, FLAGS, FONT_FILE_MAX,
-    FORMAT, LAYOUTS, MANIFEST, MAX_ELEMENTS, MAX_FONTS, MAX_PICTURES, PICTURE_MAX, TOKENS, VARS,
+    atlas, screen_flag, Align, ArtSource, Bx, Case, Cond, El, Files, FillMode, FontRef, IconRef,
+    IndicatorLook, Level, ListSource, NativePart, Node, Paint, Palette, Scroll, Seg, Skin, Sliced,
+    Turn, FLAGS, FONT_FILE_MAX, FORMAT, LAYOUTS, MANIFEST, MAX_ELEMENTS, MAX_FONTS, MAX_PICTURES,
+    PICTURE_MAX, TOKENS, VARS,
 };
 use crate::{canvas::Icon, text::Face};
 use serde::Deserialize;
@@ -43,6 +44,9 @@ struct Manifest {
     /// "rounded" (default) or "square": album covers in lists and Cover Flow (Y2Reborn #100).
     #[serde(default)]
     cover_shape: Option<String>,
+    /// Reborn's icons drawn with the skin's pictures: icon name to a name in `images` (#164).
+    #[serde(default)]
+    icons: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -116,6 +120,11 @@ struct Spec {
     focused: Option<Vec<Spec>>,
     elements: Option<Vec<Spec>>,
     scrollbar: Option<ScrollSpec>,
+    angle: Option<f32>,
+    origin: Option<[f32; 2]>,
+    frames: Option<f32>,
+    fps: Option<f32>,
+    fill_mode: Option<String>,
 }
 
 macro_rules! present {
@@ -170,7 +179,12 @@ impl Spec {
             row,
             focused,
             elements,
-            scrollbar
+            scrollbar,
+            angle,
+            origin,
+            frames,
+            fps,
+            fill_mode
         )
     }
 }
@@ -180,7 +194,9 @@ pub(super) fn fields(kind: &str) -> Option<&'static [&'static str]> {
     Some(match kind {
         "rect" => &["x", "y", "w", "h", "color", "radius", "stroke"],
         "gradient" => &["x", "y", "w", "h", "top", "bottom"],
-        "image" => &["x", "y", "w", "h", "image", "slice", "tint"],
+        "image" => &[
+            "x", "y", "w", "h", "image", "slice", "tint", "frames", "fps",
+        ],
         "text" => &[
             "x",
             "y",
@@ -211,6 +227,7 @@ pub(super) fn fields(kind: &str) -> Option<&'static [&'static str]> {
             "track_image",
             "fill_image",
             "slice",
+            "fill_mode",
         ],
         "art" => &["x", "y", "size", "source", "radius"],
         "list" => &[
@@ -356,6 +373,10 @@ fn condition(s: &str, at: &str, row: bool) -> Result<Cond, String> {
                 Some(n) => (true, n.trim()),
                 None => (false, term),
             };
+            if let Some(flag) = screen_flag(name) {
+                all.push((neg, flag));
+                continue;
+            }
             let (_, flag, row_only) = FLAGS
                 .iter()
                 .find(|(n, _, _)| *n == name)
@@ -484,7 +505,13 @@ impl Compiler<'_> {
         }
         let kind = e.kind.as_str();
         let allowed = fields(kind).ok_or_else(|| format!("{at}: unknown type \"{kind}\""))?;
-        if let Some(extra) = e.given().into_iter().find(|f| !allowed.contains(f)) {
+        // Any element but a list or Reborn's own drawing can be turned (#186).
+        let turnable = !matches!(kind, "list" | "native");
+        if let Some(extra) = e
+            .given()
+            .into_iter()
+            .find(|f| !allowed.contains(f) && !(turnable && matches!(*f, "angle" | "origin")))
+        {
             return Err(format!("{at}: \"{kind}\" has no field \"{extra}\""));
         }
         let at = format!("{at} ({kind})");
@@ -538,7 +565,35 @@ impl Compiler<'_> {
             },
             "image" => {
                 let name = required(&e.image, "image")?;
-                let src = self.picture(&name, &at)?;
+                let mut src = self.picture(&name, &at)?;
+                let frames = match e.frames {
+                    None if e.fps.is_some() => {
+                        return Err(format!("{at}: \"fps\" needs \"frames\""))
+                    }
+                    None => None,
+                    Some(n) => {
+                        if !(2. ..=64.).contains(&n) || n.fract() != 0. {
+                            return Err(format!("{at}: \"frames\" is 2 to 64"));
+                        }
+                        let n = n as u16;
+                        if src[2] % n != 0 {
+                            return Err(format!(
+                                "{at}: \"{name}\" is {} wide, not {n} frames of equal width",
+                                src[2]
+                            ));
+                        }
+                        if e.slice.is_some() {
+                            return Err(format!("{at}: a sprite sheet cannot be sliced"));
+                        }
+                        let fps = num(e.fps, "fps", Some(8.))?;
+                        if !(0.5..=MAX_FPS).contains(&fps) {
+                            return Err(format!("{at}: \"fps\" is 0.5 to {MAX_FPS}"));
+                        }
+                        // The picture is one frame; the drawing steps along the sheet.
+                        src[2] /= n;
+                        Some((n, fps))
+                    }
+                };
                 El::Picture {
                     b: bx()?,
                     src,
@@ -547,6 +602,7 @@ impl Compiler<'_> {
                         Some(t) => self.paint(t, &at)?,
                         None => Paint::Fixed(0xFFFF_FFFF),
                     },
+                    frames,
                 }
             }
             "text" => {
@@ -621,6 +677,26 @@ impl Compiler<'_> {
                         None => Ok(None),
                     }
                 };
+                let fill_mode = match e.fill_mode.as_deref() {
+                    None | Some("stretch") => FillMode::Stretch,
+                    Some(_) if e.fill_image.is_none() => {
+                        return Err(format!("{at}: \"fill_mode\" needs \"fill_image\""))
+                    }
+                    Some("reveal") => FillMode::Reveal,
+                    Some("tile") => FillMode::Tile,
+                    Some(other) => {
+                        return Err(format!(
+                            "{at}: fill_mode \"{other}\" is stretch, reveal or tile"
+                        ))
+                    }
+                };
+                // A revealed or tiled fill is drawn whole: `slice` is the track's only.
+                let fill_pic = match (&e.fill_image, fill_mode) {
+                    (Some(name), FillMode::Reveal | FillMode::Tile) => {
+                        Some((self.picture(name, &at)?, None))
+                    }
+                    _ => pic(self, &e.fill_image)?,
+                };
                 El::Bar {
                     b: bx()?,
                     level: match required(&e.value, "value")?.as_str() {
@@ -646,7 +722,8 @@ impl Compiler<'_> {
                         None => None,
                     },
                     track_picture: pic(self, &e.track_image)?,
-                    fill_picture: pic(self, &e.fill_image)?,
+                    fill_picture: fill_pic,
+                    fill_mode,
                 }
             }
             "art" => {
@@ -790,7 +867,55 @@ impl Compiler<'_> {
             }
             _ => unreachable!("fields() knows every type"),
         };
-        Ok(Node { when, el })
+        let turn = match e.angle {
+            None if e.origin.is_some() => return Err(format!("{at}: \"origin\" needs \"angle\"")),
+            None => None,
+            Some(angle) if !angle.is_finite() || angle.abs() > 360. => {
+                return Err(format!("{at}: \"angle\" is -360 to 360 degrees"))
+            }
+            Some(angle) => {
+                let (x, y) = match e.origin {
+                    Some([x, y])
+                        if x.is_finite()
+                            && y.is_finite()
+                            && x.abs() <= 4096.
+                            && y.abs() <= 4096. =>
+                    {
+                        (x, y)
+                    }
+                    Some(_) => return Err(format!("{at}: \"origin\" is out of range")),
+                    None => centre(&el),
+                };
+                Some(Turn {
+                    angle: angle.to_radians(),
+                    x,
+                    y,
+                })
+            }
+        };
+        Ok(Node { when, el, turn })
+    }
+}
+
+/// The fastest a sprite sheet steps: the calm redraw rate, which costs no more than the wave.
+pub(super) const MAX_FPS: f32 = 15.;
+
+/// Where an element turns when the skin names no `origin`: its middle; a group or part about its
+/// corner (it has no size of its own).
+fn centre(el: &El) -> (f32, f32) {
+    let middle = |b: &Bx| (b.x + b.w / 2., b.y + b.h / 2.);
+    match el {
+        El::Rect { b, .. }
+        | El::Gradient { b, .. }
+        | El::Picture { b, .. }
+        | El::Text { b, .. }
+        | El::Bar { b, .. }
+        | El::Art { b, .. }
+        | El::List { b, .. } => middle(b),
+        El::Icon { x, y, size, .. } => (x + size / 2., y + size / 2.),
+        El::Group { dx, dy, .. } => (*dx, *dy),
+        El::Indicators { x, y, .. } => (*x, *y),
+        El::Native { dx, dy, .. } => (*dx, *dy),
     }
 }
 
@@ -908,6 +1033,8 @@ pub fn compile(id: &str, text: &str, files: &dyn Files) -> Result<Skin, String> 
     }
     let mut fonts = vec![];
     let mut font_index = HashMap::new();
+    // The font files of the latin-charset fonts, for the extra scripts once all are in.
+    let mut sources: Vec<Option<Vec<u8>>> = vec![];
     for (name, spec) in &manifest.fonts {
         let at = format!("fonts.{name}");
         if builtin_face(name).is_some() {
@@ -934,7 +1061,9 @@ pub fn compile(id: &str, text: &str, files: &dyn Files) -> Result<Skin, String> 
             .map_err(|e| format!("{at}: \"{}\" {e}", spec.file))?;
         font_index.insert(name.clone(), fonts.len());
         fonts.push(font);
+        sources.push((!ascii).then_some(data));
     }
+    atlas::extend_all(&mut atlas, &mut fonts, &sources);
     atlas.finish();
     let mut compiler = Compiler {
         palette: palette.clone(),
@@ -955,6 +1084,18 @@ pub fn compile(id: &str, text: &str, files: &dyn Files) -> Result<Skin, String> 
         let nodes = compiler.list(items, &format!("screens.{key}"), false)?;
         layouts.insert(*name, nodes);
     }
+    // Reborn's icons in the skin's pictures, and its own picture for a song without a cover (#164).
+    let mut icons = vec![];
+    for (name, image) in &manifest.icons {
+        let icon = ICONS
+            .iter()
+            .find(|(n, _)| *n == name.as_str())
+            .map(|(_, i)| *i)
+            .ok_or_else(|| format!("icons: unknown icon \"{name}\" (see docs/skins.md)"))?;
+        let src = compiler.picture(image, &format!("icons.{name}"))?;
+        icons.push((icon, (src, None)));
+    }
+    let no_cover = compiler.pictures.get("no_cover").copied();
     for name in manifest.parts.keys() {
         if !compiler.used.contains(name) {
             warnings.push(format!("part \"{name}\" is never used"));
@@ -967,6 +1108,8 @@ pub fn compile(id: &str, text: &str, files: &dyn Files) -> Result<Skin, String> 
         layouts,
         fonts,
         square_covers: square_covers(manifest.cover_shape.as_deref())?,
+        icons,
+        no_cover,
         atlas: atlas.rgba,
         atlas_width: atlas.width,
         atlas_height: atlas.height,

@@ -9,6 +9,28 @@ pub(crate) struct TypedJoin {
     pub hidden: bool,
 }
 
+/// Outcome of one input step on a wheel-driven range slider (Brightness or Audiobook Speed).
+enum RangeAction {
+    Value(u16),
+    Commit,
+    Cancel,
+    Other,
+}
+
+/// Shared click-wheel range-slider controller: wheel / Up / Down step by `step` clamped to
+/// `min..=max`, Select commits, Back cancels, and any other action exits to the screen.
+fn range_slider_input(action: Action, current: u16, min: u16, max: u16, step: u16) -> RangeAction {
+    let delta = match action {
+        Action::WheelClockwise(_) | Action::NavigateDown => i32::from(step),
+        Action::WheelCounterClockwise(_) | Action::NavigateUp => -i32::from(step),
+        Action::Select => return RangeAction::Commit,
+        Action::Back => return RangeAction::Cancel,
+        _ => return RangeAction::Other,
+    };
+    let next = (i32::from(current) + delta).clamp(i32::from(min), i32::from(max)) as u16;
+    RangeAction::Value(next)
+}
+
 impl Ui {
     /// The Brightness card while it is adjusted: the wheel moves it in 5 % steps, Select or Back
     /// ends (Y2Linux #74: Select only cycled 20 % steps). `None` leaves the action to the screen.
@@ -21,22 +43,67 @@ impl Ui {
             self.adjusting_brightness = false;
             return None;
         }
-        let step = i16::from(reborn_core::BRIGHTNESS_STEP);
-        let delta = match action {
-            Action::WheelClockwise(_) | Action::NavigateDown => step,
-            Action::WheelCounterClockwise(_) | Action::NavigateUp => -step,
-            Action::Select | Action::Back => {
+        match range_slider_input(
+            action,
+            u16::from(m.settings.brightness),
+            u16::from(reborn_core::BRIGHTNESS_MIN),
+            100,
+            u16::from(reborn_core::BRIGHTNESS_STEP),
+        ) {
+            RangeAction::Value(level) => Some(Effect::SetBrightness(level as u8)),
+            RangeAction::Commit | RangeAction::Cancel => {
                 self.adjusting_brightness = false;
-                return Some(Effect::None);
+                Some(Effect::None)
             }
-            _ => {
+            RangeAction::Other => {
                 self.adjusting_brightness = false;
-                return None;
+                None
             }
+        }
+    }
+
+    /// The Audiobook Playback Speed slider (`Modal::BookSpeed`): reuses the same wheel range
+    /// controller (`0.5×–2×` in `0.05×` steps), applying once on Select and discarding on Back.
+    pub(crate) fn book_speed_input(&mut self, m: &mut AppModel, action: Action) -> Option<Effect> {
+        if m.navigation.modal != Some(Modal::BookSpeed) {
+            self.speed_draft = None;
+            return None;
+        }
+        let Some((book, _)) = m.book_part() else {
+            self.speed_draft = None;
+            Self::close_modal(m);
+            return None;
         };
-        let level = (i16::from(m.settings.brightness) + delta)
-            .clamp(i16::from(reborn_core::BRIGHTNESS_MIN), 100);
-        Some(Effect::SetBrightness(level as u8))
+        let current = self
+            .speed_draft
+            .unwrap_or_else(|| reborn_core::books::speed_percent(book.speed));
+        match range_slider_input(
+            action,
+            current,
+            reborn_core::books::MIN_SPEED_PERCENT,
+            reborn_core::books::MAX_SPEED_PERCENT,
+            reborn_core::books::SPEED_STEP_PERCENT,
+        ) {
+            RangeAction::Value(pct) => {
+                self.speed_draft = Some(pct);
+                Some(Effect::None)
+            }
+            RangeAction::Commit => {
+                let pct = self.speed_draft.take().unwrap_or(current);
+                Self::close_modal(m);
+                Some(Effect::SetBookSpeed(pct))
+            }
+            RangeAction::Cancel => {
+                self.speed_draft = None;
+                Self::close_modal(m);
+                Some(Effect::None)
+            }
+            RangeAction::Other => {
+                self.speed_draft = None;
+                Self::close_modal(m);
+                None
+            }
+        }
     }
 
     pub(crate) fn radio_select(&mut self, m: &mut AppModel, key: &str) -> Effect {
@@ -238,6 +305,7 @@ impl Ui {
             "repeat" => Effect::SetRepeat(next_repeat(m.settings.repeat)),
             "gapless" => Effect::SetGapless(!m.settings.gapless_enabled),
             "scrobble_log" => Effect::SetScrobbleLog(!m.settings.scrobble_log),
+            "sd_disk" => Effect::Platform(PlatformTask::SdDisk(!m.platform.snapshot.sd_disk?)),
             "update_notifications" => Effect::SetUpdateNotices(!m.settings.update_notifications),
             "whats_new_after_update" => {
                 Effect::SetWhatsNewAfterUpdate(!m.settings.whats_new_after_update)
@@ -255,6 +323,8 @@ impl Ui {
             k if k.starts_with("set:") => crate::customize::chosen(m, k)?,
             "wrap_around" => Effect::SetWrapAround(m.settings.wrap_around.next()),
             "home_audiobooks" => Effect::SetAudiobooksOnHome(!m.settings.audiobooks_on_home),
+            "audiobook_series" => Effect::SetAudiobookSeries(!m.settings.audiobook_series),
+            "smooth_scrolling" => Effect::SetSmoothScrolling(!m.settings.smooth_scrolling),
             k if k.starts_with("btn_") => self.button_select(m, k)?,
             "haptics" => Effect::SetHaptics(m.settings.haptics.next()),
             "wheel_click" => Effect::SetWheelClick(m.settings.wheel_click.next()),
@@ -262,6 +332,13 @@ impl Ui {
                 Self::go(m, Screen::SettingsLibrary, crate::SHARE);
                 Effect::None
             }
+            "battery_saver" => {
+                Self::go(m, Screen::SettingsDisplay, crate::BATTERY_SAVER);
+                Effect::None
+            }
+            k if k.starts_with("saver_set:") => Effect::SetBatterySaver(
+                reborn_core::BatterySaver::from_key(&k["saver_set:".len()..])?,
+            ),
             "share_stop" => {
                 Self::back(m);
                 Effect::None
@@ -296,6 +373,14 @@ impl Ui {
                 self.keyboard = Some(keyboard::Keyboard::new(keyboard::Purpose::WifiName, ""));
                 Effect::None
             }
+            "device_name" => {
+                let name = self.bluetooth.name.clone().unwrap_or_default();
+                self.keyboard = Some(keyboard::Keyboard::new(
+                    keyboard::Purpose::DeviceName,
+                    &name,
+                ));
+                Effect::None
+            }
             "bt_power" => Effect::BluetoothPower,
             "bt_scan" => Effect::BluetoothScan,
             _ => return None,
@@ -309,7 +394,12 @@ impl Ui {
         else {
             return Effect::None;
         };
-        if tracks.get(index).is_none() {
+        let Some(track) = tracks.get::<usize>(index) else {
+            return Effect::None;
+        };
+        // A film in a format the player cannot show (HEVC, AV1, …): say so, play nothing.
+        if track.is_video() && !track.video_playable() {
+            self.flash(crate::views_videos::unplayable_message(track));
             return Effect::None;
         }
         // A film plays with the Videos list as its collection: Next and
@@ -347,7 +437,11 @@ impl Ui {
             return c.rows.iter().filter_map(catalog::Row::track).collect();
         }
         if m.screen == Screen::Videos {
-            return crate::views_videos::films(tracks);
+            // Next and Previous go to the films that play.
+            return crate::views_videos::films(tracks)
+                .into_iter()
+                .filter(|&i| tracks[i].video_playable())
+                .collect();
         }
         tracks
             .iter()

@@ -71,8 +71,13 @@
   "frame": "images/frame.png",
   "hearts": "images/hearts.png",
   "highlight": "images/highlight.png",
+  "px_bluetooth": "images/px_bluetooth.png",
+  "px_bolt": "images/px_bolt.png",
+  "px_usb": "images/px_usb.png",
+  "px_wifi": "images/px_wifi.png",
   "sparkles": "images/sparkles.png",
-  "track": "images/track.png"
+  "track": "images/track.png",
+  "twinkle": "images/twinkle.png"
  },
  "parts": {
   "titlebar": [
@@ -1741,7 +1746,19 @@
     "y": 198,
     "w": 72,
     "h": 32,
-    "image": "sparkles"
+    "image": "sparkles",
+    "if": "!playing"
+   },
+   {
+    "type": "image",
+    "x": 84,
+    "y": 198,
+    "w": 72,
+    "h": 32,
+    "image": "twinkle",
+    "frames": 2,
+    "fps": 2,
+    "if": "playing"
    },
    {
     "type": "image",
@@ -2168,6 +2185,12 @@
     "align": "center"
    }
   ]
+ },
+ "icons": {
+  "bluetooth": "px_bluetooth",
+  "wifi": "px_wifi",
+  "usb": "px_usb",
+  "bolt": "px_bolt"
  },
  "cover_shape": "rounded"
 }

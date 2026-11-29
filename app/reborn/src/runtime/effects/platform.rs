@@ -39,6 +39,8 @@ impl Runtime {
             return Err("Unplug from the computer first".into());
         }
         if task == reborn_core::PlatformTask::SdRepair {
+            // A start still opening its sink may be a song on the card.
+            self.cancel_pending_start();
             // The card is unmounted for the repair: nothing may hold a
             // song or its folder open on it.
             let on_card = self.model.current().is_some_and(|t| {
@@ -96,7 +98,7 @@ impl Runtime {
         }
         if matches!(
             task,
-            reborn_core::PlatformTask::UpdateStage | reborn_core::PlatformTask::UpdateApply
+            reborn_core::PlatformTask::UpdateStage(_) | reborn_core::PlatformTask::UpdateApply
         ) {
             self.log.emit(
                 Level::Info,

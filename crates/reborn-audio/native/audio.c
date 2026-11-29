@@ -358,7 +358,7 @@ int rb_alsa_plan(const char *name, unsigned requested_rate,
   params->rate = requested_rate;
   params->format = selected;
   params->channels = 2;
-  params->period = 512;
+  params->period = 1024;
   params->buffer = 4096;
   params->hardware_mixer_gain_cdb = wired ? wired_master_cdb() : INT32_MIN;
   params->hp_level_live = -1;
@@ -449,8 +449,11 @@ int rb_sink_open(const char *name, unsigned rate, unsigned format, int wired,
   /* Bluetooth gets a deeper ring (8 x 1024 frames, ~170-186 ms): an underrun
    * there stops and restarts the A2DP stream, a gap after which some
    * headphones stay silent (F69). The sink thread keeps it fed with music or
-   * silence; the depth only has to cover that thread running late. */
-  snd_pcm_uframes_t period = wired ? 512 : 1024, buffer = wired ? 4096 : 8192;
+   * silence; the depth only has to cover that thread running late. Wired
+   * keeps its ~93 ms ring in 4 periods of 1024 (was 8 of 512): half the
+   * audio interrupts and sink-thread wakeups, the same delay for volume and
+   * pause (Y2Reborn #176 follow-up). */
+  snd_pcm_uframes_t period = 1024, buffer = wired ? 4096 : 8192;
   if ((r = snd_pcm_hw_params_any(s->pcm, p)) < 0)
     goto fail;
   if ((r = snd_pcm_hw_params_set_access(s->pcm, p,
@@ -541,6 +544,23 @@ fail:
 }
 int rb_sink_write(RbSink *s, const uint8_t *p, int frames) {
   return (int)snd_pcm_writei(s->pcm, p, frames);
+}
+/* The DAC's Master (centi-dB) for each channel on the headphone sink: the user
+ * volume lives here, after the 16-bit stream, so quiet listening keeps all 16
+ * bits. Rounds toward quieter on the DAC's 0.5 dB grid. -ENOTSUP where there
+ * is no such mixer (Bluetooth) or the output is the speaker. */
+int rb_sink_set_master(RbSink *s, int left_cdb, int right_cdb) {
+  if (!s || !s->mixer || !s->pin || strcmp(s->pin, "Headphone"))
+    return -ENOTSUP;
+  snd_mixer_elem_t *m = element(s, "Master");
+  if (!m)
+    return -ENOENT;
+  int r = snd_mixer_selem_set_playback_dB(m, SND_MIXER_SCHN_FRONT_LEFT,
+                                          left_cdb, -1);
+  if (r < 0)
+    return r;
+  return snd_mixer_selem_set_playback_dB(m, SND_MIXER_SCHN_FRONT_RIGHT,
+                                         right_cdb, -1);
 }
 int rb_sink_wait(RbSink *s, int ms) { return snd_pcm_wait(s->pcm, ms); }
 int rb_sink_recover(RbSink *s, int code) { return snd_pcm_recover(s->pcm, code, 1); }

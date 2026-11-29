@@ -99,13 +99,19 @@ impl Motion {
         self.live.set(self.frame.get());
     }
 
-    /// Something drawn in the latest frame is still moving: keep the
-    /// panel's full frame rate for the next one.
+    /// Something drawn in the latest frame is still moving, eased or live.
+    #[cfg(test)]
     pub fn moving(&self) -> bool {
         self.settling() || {
             let frame = self.frame.get();
             frame > 0 && self.live.get() == frame
         }
+    }
+
+    /// This frame drew motion that goes on by itself (the playing wave).
+    pub fn live(&self) -> bool {
+        let frame = self.frame.get();
+        frame > 0 && self.live.get() == frame
     }
 
     /// A value is still on its way (motion a button started), as opposed to
@@ -138,9 +144,24 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
         .collect();
     let in_focus = |i: usize| focus.iter().any(|&(s, e)| i >= s && i < e);
     let mut band: Option<(f32, usize)> = None;
+    // Smooth Scrolling off (Y2Reborn #114): lists and their highlight jump; the rest still moves.
+    let glide = m.settings.smooth_scrolling;
     for mark in &marks {
         match *mark {
+            Moving::List { .. }
+            | Moving::Scroll { .. }
+            | Moving::Rows { .. }
+            | Moving::Focus { .. }
+                if !glide => {}
             Moving::List {
+                start,
+                end,
+                top,
+                bottom,
+                row_h,
+                ..
+            }
+            | Moving::Rows {
                 start,
                 end,
                 top,
@@ -158,7 +179,7 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
             } => {
                 let key = format!("list:{screen}");
                 let target = match *mark {
-                    Moving::List { first, .. } => first as f32 * row_h,
+                    Moving::List { first, .. } | Moving::Rows { first, .. } => first as f32 * row_h,
                     Moving::Scroll { offset, .. } => offset,
                     _ => unreachable!(),
                 };
@@ -169,12 +190,18 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
                     ui.motion.reset(&key, v);
                 }
                 let dy = target - v;
+                let strict = matches!(mark, Moving::Rows { .. }) && dy != 0.;
                 for i in (start..end).filter(|&i| !in_focus(i)) {
                     let q = &mut c.draw[i];
                     shift_y(q, dy);
-                    // The extra rows show only while they slide in.
-                    if q.y >= bottom || q.y + q.h <= top {
-                        q.color &= 0xFFFF_FF00;
+                    // The extra rows show only while they slide in; a skin's rows only wholly inside.
+                    let outside = if strict {
+                        q.y < top - 0.5 || q.y + q.h > bottom + 0.5
+                    } else {
+                        q.y >= bottom || q.y + q.h <= top
+                    };
+                    if outside {
+                        hide(q);
                     }
                 }
                 if dy != 0. {
@@ -302,6 +329,16 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
                 cover.extend(bar);
                 c.draw.splice(at..at, cover);
             }
+        }
+    }
+}
+
+/// Make a quad invisible (a warped one too).
+fn hide(q: &mut Quad) {
+    q.color &= 0xFFFF_FF00;
+    if let Some(w) = q.warp.as_mut() {
+        for c in &mut w.colors {
+            *c &= 0xFFFF_FF00;
         }
     }
 }

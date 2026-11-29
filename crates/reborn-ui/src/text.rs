@@ -2,12 +2,19 @@
 //!
 //! Every `Face` is one weight at one pixel size, rendered once at build time,
 //! so glyphs are drawn 1:1 on the pixel grid. Characters a face lacks fall back
-//! to the 24 px page, scaled; then to the CJK font, rasterised at the face's
-//! size at runtime (`glyph_cache`); characters nobody has become U+FFFD.
+//! to the 24 px page, scaled; then to the fallback fonts (CJK, symbols, emoji),
+//! rasterised at the face's size at runtime (`glyph_cache`); characters nobody
+//! has become U+FFFD.
+//!
+//! Text is measured, cut and drawn by display cluster (`clusters`): a
+//! cluster of several characters (an emoji sequence, a flag, an accent the
+//! pages have no composed form for) is shaped as one piece.
 use crate::{
+    clusters,
     fontdata::{self, Glyph, SetData},
-    glyph_cache::{self, Runtime},
+    glyph_cache::{self, Runtime, Shaped},
 };
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Face {
@@ -63,15 +70,19 @@ impl Face {
     }
 }
 
-/// Where a character is drawn from.
-#[derive(Clone, Copy, Debug)]
+/// Where a character or cluster is drawn from.
+#[derive(Clone, Debug)]
 pub enum Source {
     /// An exact-size glyph in `face`'s page.
     Exact(&'static Glyph),
     /// A scaled 24 px glyph from the fallback page.
     Fallback(&'static Glyph),
-    /// A CJK-font glyph at the face's pixel size, rasterised on first draw.
+    /// A fallback-font glyph at the face's pixel size, rasterised on first draw.
     Runtime(Runtime),
+    /// A cluster shaped by one fallback font: one or more glyphs.
+    Shaped(Arc<Shaped>),
+    /// A format character (ZWJ, variation selector, soft hyphen): nothing.
+    Blank,
 }
 
 fn find(glyphs: &'static [Glyph], ch: char) -> Option<&'static Glyph> {
@@ -82,6 +93,11 @@ fn find(glyphs: &'static [Glyph], ch: char) -> Option<&'static Glyph> {
 }
 
 pub fn lookup(face: Face, ch: char) -> Option<Source> {
+    // Format characters draw nothing, not even where a page has a glyph for
+    // them (the soft hyphen is invisible unless a line breaks there).
+    if clusters::is_default_ignorable(ch) {
+        return Some(Source::Blank);
+    }
     if let Some(g) = find(face.set().glyphs, ch) {
         return Some(Source::Exact(g));
     }
@@ -94,21 +110,53 @@ pub fn lookup(face: Face, ch: char) -> Option<Source> {
     find(fontdata::FALLBACK, '\u{FFFD}').map(Source::Fallback)
 }
 
+/// Where a display cluster is drawn from. A single character takes the
+/// character chain (`lookup`); a decomposed accent is composed first, so
+/// "e" + U+0301 is the pages' "é"; what is still several characters is
+/// shaped by a fallback font, and when no font has all of them the cluster
+/// shows its first character (its base) alone.
+pub fn lookup_cluster(face: Face, cluster: &str) -> Option<Source> {
+    if let Some(ch) = clusters::single(cluster) {
+        return lookup(face, ch);
+    }
+    let composed = clusters::composed(cluster);
+    if let Some(ch) = clusters::single(&composed) {
+        return lookup(face, ch);
+    }
+    if let Some(shaped) = glyph_cache::shape(&composed) {
+        return Some(Source::Shaped(shaped));
+    }
+    let base = composed
+        .chars()
+        .find(|&c| !clusters::is_default_ignorable(c))?;
+    lookup(face, base)
+}
+
 /// Pen advance of `ch` in pixels.
 pub fn advance(face: Face, ch: char) -> f32 {
-    match lookup(face, ch) {
+    source_advance(face, lookup(face, ch))
+}
+
+/// Pen advance of a display cluster in pixels.
+pub fn advance_cluster(face: Face, cluster: &str) -> f32 {
+    source_advance(face, lookup_cluster(face, cluster))
+}
+
+fn source_advance(face: Face, source: Option<Source>) -> f32 {
+    match source {
         Some(Source::Exact(g)) => f32::from(g.3) / 64.,
         Some(Source::Fallback(g)) => f32::from(g.3) / 64. * face.px() / FALLBACK_PX,
         Some(Source::Runtime(g)) => g.advance,
-        None => 0.,
+        Some(Source::Shaped(s)) => s.advance(face.set().size),
+        Some(Source::Blank) | None => 0.,
     }
 }
 
 pub fn width_tracked(face: Face, text: &str, tracking: f32) -> f32 {
     let mut total = 0f32;
     let mut count = 0f32;
-    for ch in text.chars().filter(|c| !c.is_control()) {
-        total += advance(face, ch);
+    for cluster in clusters::clusters(text) {
+        total += advance_cluster(face, cluster);
         count += 1.;
     }
     total + tracking * (count - 1.).max(0.)
@@ -131,12 +179,12 @@ pub fn fit(face: Face, text: &str, max_width: f32) -> String {
     let ellipsis = advance(face, '…');
     let mut out = String::new();
     let mut used = ellipsis;
-    for ch in clean.chars() {
-        used += advance(face, ch);
+    for cluster in clusters::clusters(&clean) {
+        used += advance_cluster(face, cluster);
         if used > max_width {
             break;
         }
-        out.push(ch);
+        out.push_str(cluster);
     }
     if max_width >= ellipsis {
         out.push('…');
@@ -157,9 +205,9 @@ pub fn wrap(face: Face, text: &str, max_width: f32, lines: usize) -> Vec<String>
         let mut split = remaining.len();
         let mut last_space = 0;
         let mut used = 0.;
-        for (i, ch) in remaining.char_indices() {
-            used += advance(face, ch);
-            if ch == ' ' {
+        for (i, cluster) in clusters::cluster_indices(remaining) {
+            used += advance_cluster(face, cluster);
+            if cluster == " " {
                 last_space = i;
             }
             if used > max_width {
@@ -229,6 +277,114 @@ mod tests {
             "{lines:?}"
         );
         assert_eq!(lines[0], "残酷な天使の");
+    }
+
+    #[test]
+    fn format_characters_and_decomposed_accents_need_no_font() {
+        assert!(matches!(lookup(Face::R15, '\u{200D}'), Some(Source::Blank)));
+        assert!(matches!(lookup(Face::R15, '\u{00AD}'), Some(Source::Blank)));
+        // macOS-style "e" + U+0301 is the pages' "é", same width.
+        let Some(Source::Exact(composed)) = lookup_cluster(Face::R15, "e\u{0301}") else {
+            panic!("composed accent");
+        };
+        assert_eq!(composed.0, u32::from('é'));
+        assert_eq!(
+            width(Face::R15, "Beyonce\u{0301}"),
+            width(Face::R15, "Beyoncé")
+        );
+        // A letter whose accent has no composed form is shaped by a font
+        // with both (CJK has Latin and U+0301); without one, the base shows.
+        assert!(match lookup_cluster(Face::R15, "q\u{0301}") {
+            Some(Source::Shaped(s)) => s.placements(15).count() == 2,
+            Some(Source::Exact(g)) => g.0 == u32::from('q') && !glyph_cache::available(),
+            _ => false,
+        });
+    }
+
+    fn emoji_fonts() -> bool {
+        use reborn_graphics::FallbackFont::*;
+        let all = [Emoji, Symbols, Symbols2]
+            .into_iter()
+            .all(glyph_cache::has_font);
+        if !all {
+            eprintln!("emoji/symbol fonts not available; skipped");
+        }
+        all
+    }
+
+    fn shaped(face: Face, cluster: &str) -> Arc<Shaped> {
+        match lookup_cluster(face, cluster) {
+            Some(Source::Shaped(s)) => s,
+            other => panic!("{cluster:?} was not shaped: {other:?}"),
+        }
+    }
+
+    /// Y2Reborn #213 with the image's fonts: point `REBORN_EMOJI_FONT`,
+    /// `REBORN_SYMBOLS_FONT` and `REBORN_SYMBOLS2_FONT` at them.
+    #[test]
+    fn emoji_and_symbols_come_from_their_fonts() {
+        use reborn_graphics::FallbackFont::{Emoji, Symbols, Symbols2};
+        if !emoji_fonts() {
+            return;
+        }
+        let from = |ch| match lookup(Face::R15, ch) {
+            Some(Source::Runtime(g)) => Some(g.font),
+            _ => None,
+        };
+        assert_eq!(from('🎧'), Some(Emoji));
+        assert_eq!(from('⌬'), Some(Symbols));
+        assert_eq!(from('🜁'), Some(Symbols));
+        assert_eq!(from('⏻'), Some(Symbols2));
+        assert_eq!(from('✗'), Some(Symbols2));
+        // Emoji with a text default stay text unless asked (U+FE0F).
+        assert_ne!(from('☀'), Some(Emoji));
+        // The selector stays in the run as an invisible zero-width glyph.
+        let advancing = |s: &Shaped| s.placements(15).filter(|p| p.glyph.advance > 0.).count();
+        let sun = shaped(Face::R15, "☀\u{FE0F}");
+        assert_eq!(advancing(&sun), 1);
+        // Sequences are one glyph from the font's ligatures, about an em wide.
+        for sequence in [
+            "❤\u{FE0F}",
+            "👨\u{200D}👩\u{200D}👧",
+            "👍\u{1F3FD}",
+            "🇩🇪",
+            "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+            "1\u{FE0F}\u{20E3}",
+            "🏳\u{FE0F}\u{200D}🌈",
+        ] {
+            let s = shaped(Face::R15, sequence);
+            assert_eq!(advancing(&s), 1, "{sequence:?} gave {s:?}");
+            let w = s.advance(15);
+            assert!((12. ..=20.).contains(&w), "{sequence:?} is {w} px");
+            assert!((w - width(Face::R15, sequence)).abs() < 0.01);
+        }
+        // A ZWJ sequence the font does not know falls apart into its emoji.
+        let unknown = shaped(Face::R15, "🎧\u{200D}🦕");
+        assert_eq!(advancing(&unknown), 2);
+        // Drawn glyphs have ink in the runtime page.
+        let g = sun.placements(20).next().expect("one glyph").glyph;
+        let placed = glyph_cache::place(g).expect("placed");
+        assert!(placed.src[2] >= 12 && placed.src[3] >= 12, "{placed:?}");
+    }
+
+    #[test]
+    fn fit_and_wrap_never_split_an_emoji() {
+        if !emoji_fonts() {
+            return;
+        }
+        let name = "Road trip 👨\u{200D}👩\u{200D}👧🇮🇹🇫🇷👍\u{1F3FD}🚗 summer";
+        let whole: Vec<&str> = clusters::clusters(name).collect();
+        for max in (40..200).step_by(7) {
+            let cut = fit(Face::R15, name, max as f32);
+            assert!(width(Face::R15, &cut) <= max as f32, "{cut}");
+            let body = cut.strip_suffix('…').unwrap_or(&cut);
+            let parts: Vec<&str> = clusters::clusters(body).collect();
+            assert_eq!(parts, whole[..parts.len()], "{max}: {cut}");
+        }
+        let lines = wrap(Face::S20, "🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉", 100., 3);
+        assert!(lines.len() >= 2, "{lines:?}");
+        assert!(lines.iter().all(|l| width(Face::S20, l) <= 100.));
+        assert!(lines[0].chars().all(|c| c == '🎉'));
     }
 
     #[test]

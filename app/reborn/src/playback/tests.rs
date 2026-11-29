@@ -250,8 +250,10 @@ fn pinned_file_probe_preserves_fixture_metadata_and_pcm_without_extension() {
         assert_eq!(actual.position_ms, expected.position_ms, "{name}");
         tested += 1;
     }
-    // 36 music fixtures, the five cover-3s ones (9.3.17) and the three audiobook specimens (book-*).
-    assert_eq!(tested, 44);
+    // 36 music fixtures, the five cover-3s ones (9.3.17), the five audiobook specimens (book-*:
+    // three, and two series-tagged ones for Y2Linux #144) and the three films (film-h264,
+    // film-hevc, film-h264-offset).
+    assert_eq!(tested, 49);
     let pinned = reborn_platform::storage::pin_track(&track(), &root).unwrap();
     assert!(external_artwork(pinned.path(), ART_SIZE as u32).is_err());
     for name in [
@@ -370,10 +372,8 @@ impl AudioSink for VolumeTestSink {
         0
     }
 }
-#[test]
-fn live_volume_changes_queued_pcm_without_reopening_or_losing_frames() {
-    let root = std::env::temp_dir().join(format!("reborn-live-volume-{}", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
+/// A 4096-frame stereo 32-bit 44.1 kHz WAV of the constant 1 << 28, in `root`.
+fn constant_wav(root: &std::path::Path) -> PathBuf {
     let source = root.join("constant.wav");
     let mut wav = Vec::new();
     wav.extend_from_slice(b"RIFF");
@@ -390,6 +390,13 @@ fn live_volume_changes_queued_pcm_without_reopening_or_losing_frames() {
     wav.extend_from_slice(&(4096u32 * 8).to_le_bytes());
     wav.extend_from_slice(&(1i32 << 28).to_le_bytes().repeat(4096 * 2));
     std::fs::write(&source, wav).unwrap();
+    source
+}
+#[test]
+fn live_volume_changes_queued_pcm_without_reopening_or_losing_frames() {
+    let root = std::env::temp_dir().join(format!("reborn-live-volume-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let source = constant_wav(&root);
     let frames = Arc::new(AtomicU64::new(0));
     let allowed = Arc::new(AtomicU64::new(512));
     let samples = Arc::new(Mutex::new(Vec::new()));
@@ -486,6 +493,136 @@ fn live_volume_changes_queued_pcm_without_reopening_or_losing_frames() {
         .all(|s| *s == 1 << 28));
     drop(samples);
     playback.shutdown(82).unwrap();
+}
+
+/// A headphone sink whose DAC takes the volume: `VolumeTestSink`, the headphone level it got, and
+/// every Master it was set to.
+struct DacTestSink {
+    inner: VolumeTestSink,
+    masters: Arc<Mutex<Vec<(i32, i32)>>>,
+}
+impl AudioSink for DacTestSink {
+    fn parameters(&self) -> Parameters {
+        Parameters {
+            hp_level_live: Some(1),
+            hardware_mixer_gain_db: Some(-6.0),
+            ..self.inner.parameters()
+        }
+    }
+    fn write(&mut self, data: &[u8]) -> Result<usize, String> {
+        self.inner.write(data)
+    }
+    fn discard(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn delay(&self) -> u64 {
+        0
+    }
+    fn set_hardware_gain(&mut self, left_cdb: i32, right_cdb: i32) -> Result<bool, String> {
+        self.masters.lock().unwrap().push((left_cdb, right_cdb));
+        Ok(true)
+    }
+}
+#[test]
+fn a_wired_dac_that_takes_the_volume_gets_the_stream_unscaled() {
+    use crate::volume::hardware_gain;
+    let root = std::env::temp_dir().join(format!("reborn-dac-volume-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let source = constant_wav(&root);
+    let frames = Arc::new(AtomicU64::new(0));
+    let allowed = Arc::new(AtomicU64::new(512));
+    let samples = Arc::new(Mutex::new(Vec::new()));
+    let masters = Arc::new(Mutex::new(Vec::new()));
+    let (f, a, c, m) = (
+        frames.clone(),
+        allowed.clone(),
+        samples.clone(),
+        masters.clone(),
+    );
+    let mut playback = Playback::with_sink(
+        Observer::new(&root).unwrap(),
+        root.clone(),
+        Box::new(move |_, _, _| {
+            Ok(Box::new(DacTestSink {
+                inner: VolumeTestSink {
+                    captured: c.clone(),
+                    allowed: a.clone(),
+                    frames: f.clone(),
+                },
+                masters: m.clone(),
+            }))
+        }),
+    )
+    .unwrap();
+    playback
+        .load(
+            Track {
+                source_id: "internal".into(),
+                path: source,
+                ..Default::default()
+            },
+            vec![],
+            0,
+            spec(AudioOutput::Wired, 44_100),
+            91,
+            DspConfig::with_volume(0),
+            91,
+        )
+        .unwrap();
+    for (limit, volume) in [(512, 100), (1024, 0), (1536, 25), (2048, 100)] {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while frames.load(Ordering::Acquire) < limit {
+            for event in playback.events.try_iter() {
+                if let PlaybackEvent::Core(Event::PlaybackError { message, .. }) = event {
+                    panic!("{message}")
+                }
+            }
+            assert!(Instant::now() < deadline, "PCM progress stopped");
+            thread::sleep(Duration::from_millis(1));
+        }
+        playback.set_volume(volume);
+        allowed.store(
+            if limit == 2048 { 4096 } else { limit + 512 },
+            Ordering::Release,
+        );
+    }
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        match playback.events.recv_timeout(Duration::from_millis(50)) {
+            Ok(PlaybackEvent::Core(Event::TrackEnded { generation: 91 })) => break,
+            Ok(PlaybackEvent::Core(Event::PlaybackError { message, .. })) => panic!("{message}"),
+            _ => {}
+        }
+        assert!(Instant::now() < deadline, "stream did not finish");
+    }
+    // The DAC followed the volume (the headphone level's own Master is -6 dB) ...
+    let master = |volume| {
+        let gain = hardware_gain(-600, volume, 0);
+        (gain.left_cdb, gain.right_cdb)
+    };
+    assert_eq!(
+        *masters.lock().unwrap(),
+        [master(0), master(100), master(0), master(25), master(100)]
+    );
+    // ... so the stream reached it as decoded at every volume but 0, which is silence by the ramp.
+    let settled_after = 73 + 44_100 / 200;
+    let samples = samples.lock().unwrap();
+    assert!(samples[..512].iter().all(|s| *s == 0));
+    assert!(samples[512 + settled_after..1024]
+        .iter()
+        .all(|s| *s == 1 << 28));
+    assert!(samples[1024 + settled_after..1536].iter().all(|s| *s == 0));
+    assert!(
+        samples[1536 + settled_after..2048]
+            .iter()
+            .all(|s| *s == 1 << 28),
+        "volume 25 must not scale the stream"
+    );
+    assert!(samples[2048 + settled_after..]
+        .iter()
+        .all(|s| *s == 1 << 28));
+    drop(samples);
+    playback.shutdown(92).unwrap();
 }
 
 #[test]
@@ -651,6 +788,110 @@ fn partial_window_recovery_is_chunked_under_sink_write_limit() {
     assert_eq!(output, input_samples);
 }
 #[test]
+fn full_queue_is_polled_about_once_per_block_of_audio() {
+    let item = |frames: usize, rate: u32| {
+        let mut block = indexed_pcm(0, frames, 44_100);
+        block.rate = rate;
+        Stream::Pcm {
+            generation: 1,
+            block,
+        }
+    };
+    // An MP3 frame's block (1152 frames at 44.1 kHz) is 26 ms.
+    assert_eq!(
+        queue_poll_interval(&item(1152, 44_100), 1152),
+        Duration::from_millis(26)
+    );
+    // A whole decoder block (4096 frames at 44.1 kHz, 92 ms) is polled once per block.
+    assert_eq!(
+        queue_poll_interval(&item(4096, 44_100), 4096),
+        Duration::from_millis(92)
+    );
+    // A short AAC block (1024 frames at 48 kHz, 21 ms) is polled once per block.
+    assert_eq!(
+        queue_poll_interval(&item(1024, 48_000), 1024),
+        Duration::from_millis(21)
+    );
+    // Tiny blocks and unknown rates keep the old 5 ms poll.
+    assert_eq!(
+        queue_poll_interval(&item(64, 44_100), 64),
+        Duration::from_millis(5)
+    );
+    assert_eq!(
+        queue_poll_interval(&item(1024, 0), 1024),
+        Duration::from_millis(5)
+    );
+    let end = Stream::End { generation: 1 };
+    assert_eq!(queue_poll_interval(&end, 0), Duration::from_millis(5));
+}
+
+#[test]
+fn a_full_queue_wait_of_a_whole_block_ends_when_the_decoder_is_woken() {
+    let (tx, _rx) = sync_channel::<Stream>(1);
+    let buffered = AtomicU64::new(0);
+    let epoch = Arc::new(AtomicU64::new(3));
+    let root = std::env::temp_dir().join(format!("reborn-poll-wake-{}", std::process::id()));
+    let log = Observer::new(&root).unwrap();
+    let pcm = || Stream::Pcm {
+        generation: 3,
+        block: indexed_pcm(0, 4096, 44_100),
+    };
+    send_stream_item(&tx, &buffered, &epoch, 3, pcm(), 4096, &log).unwrap();
+    let me = thread::current();
+    let canceller = {
+        let epoch = epoch.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(30));
+            epoch.store(4, Ordering::Release);
+            me.unpark();
+        })
+    };
+    let started = Instant::now();
+    send_stream_item(&tx, &buffered, &epoch, 3, pcm(), 4096, &log).unwrap();
+    let waited = started.elapsed();
+    canceller.join().unwrap();
+    // The 92 ms wait ends with the wake, not at its end.
+    assert!(
+        waited < Duration::from_millis(30 + 40),
+        "woken late: {waited:?}"
+    );
+}
+
+#[test]
+fn full_queue_send_still_cancels_with_the_epoch() {
+    let (tx, _rx) = sync_channel::<Stream>(1);
+    let buffered = AtomicU64::new(0);
+    let epoch = Arc::new(AtomicU64::new(3));
+    let root = std::env::temp_dir().join(format!("reborn-poll-cancel-{}", std::process::id()));
+    let log = Observer::new(&root).unwrap();
+    let pcm = |frames: usize| Stream::Pcm {
+        generation: 3,
+        block: indexed_pcm(0, frames, 44_100),
+    };
+    // Fill the one slot so the next send has to wait for room.
+    send_stream_item(&tx, &buffered, &epoch, 3, pcm(1152), 1152, &log).unwrap();
+    let canceller = {
+        let epoch = epoch.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(60));
+            epoch.store(4, Ordering::Release);
+        })
+    };
+    let started = Instant::now();
+    send_stream_item(&tx, &buffered, &epoch, 3, pcm(1152), 1152, &log).unwrap();
+    let waited = started.elapsed();
+    canceller.join().unwrap();
+    assert!(
+        waited >= Duration::from_millis(55),
+        "returned early: {waited:?}"
+    );
+    assert!(
+        waited < Duration::from_millis(60 + 25 + 40),
+        "cancel took too long: {waited:?}"
+    );
+}
+
+#[test]
 fn async_open_failure_is_reported_without_waiting_or_starting_decode() {
     let root = std::env::temp_dir().join(format!(
         "reborn-open-failure-{}-{}",
@@ -720,6 +961,7 @@ fn stop_send_deadline_covers_a_full_command_queue() {
     let (event_sender, events) = sync_channel(64);
     let mut playback = Playback {
         decode,
+        decoder: thread::current(),
         sink,
         events,
         #[cfg(test)]
@@ -758,6 +1000,7 @@ fn stop_with_unavailable_worker_fails_without_blocking() {
     let (event_sender, events) = sync_channel(64);
     let mut playback = Playback {
         decode,
+        decoder: thread::current(),
         sink,
         events,
         #[cfg(test)]

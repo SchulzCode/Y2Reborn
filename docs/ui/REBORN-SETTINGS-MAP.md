@@ -51,18 +51,20 @@ Settings
 ├ Sound                      Equalizer › · Normalize Volume · Balance › · Playback › · Output card ›
 │  ├ Playback                Gapless Playback · Crossfade ›
 │  └ Output                  Headphone Jack / Bluetooth devices · Speaker · Headphone Level › · DAC Filter ›
-├ Display                    Brightness card · Screen Off After ›
+├ Display                    Brightness card · Screen Off After › · Battery Saver ›
 ├ Skin                       Reborn · Reborn Light · the installed skins
 ├ Customize                  Home Menu › · Browsing › · Buttons ›
 │  ├ Home Menu               the places on Home and their order
 │  ├ Browsing                Cover Flow · Sort Albums · Artist's Albums › · Artists List
-│  │                         · Lists Wrap Around › · FM Radio
+│  │                         · Lists Wrap Around › · Smooth Scrolling · Audiobook Series · FM Radio
 │  └ Buttons                 Layout › · In Menus › · On Now Playing › · Screen Off › · Save/Discard
 │                            (or Delete This Layout) · Hold Time › · Wheel Click · Haptics ›
 │                            (each layer: the player drawn, a button's page, its command picker)
 ├ Library                    Scan for Music · Storage › · Wi-Fi Share › · Last.fm ›
 └ System                     Software Update › · Time Zone › · Date & Time › · Error Reports ›
                              · Reset & Maintenance › · About ›
+   (About › Name: the player's Bluetooth name, typed on the keyboard, #217; shown only when the platform
+    tells it)
    (About › Version, tapped seven times: the service menu — codecs, Battery, Sleep, Diagnostics)
 ```
 
@@ -75,6 +77,9 @@ for the player (before `<!-- github-only -->`), fetched once over Wi-Fi and kept
 with the wheel (`Screen::WhatsNew`). **Show What's New After Updates** (off by default) opens them once on the first
 start of a new version, on Home or Now Playing; anywhere else a toast says where they are.
 
+Browsing's **Audiobook Series** (a switch, on by default, Y2Linux #144) shows a series on Audiobooks as one row
+that opens its books in series order (`books::series_books`); off, every book stands on its own.
+
 Browsing's **FM Radio** (a switch, on by default) decides whether Radio shows the player's own tuner. With it,
 Radio opens as a choice of **FM Radio** and **Internet Radio** (the internet stations' menu is `Screen::Radio`
 with the filter "Internet Radio"); without it, or on a player with no tuner, Radio is the internet stations'
@@ -85,6 +90,11 @@ Library's **Wi-Fi Share** is a page of `Screen::SettingsLibrary` (filter "share"
 file browser as a QR code and in letters, and the six-digit code it asks for. Sharing runs exactly while that
 page is on screen; **Stop Sharing** is Back ([plan](REBORN-WIFI-SHARE.md)).
 
+Library's **Storage** page ends with **SD Card as a USB Stick** (a switch, off by default; only when the platform
+reports `sd_disk`): a connected computer then gets the SD card as a USB drive instead of a second Music Transfer
+storage, and Storage says "On the computer · Eject it there" while it has it (Y2Linux
+`docs/planning/SD-DISK-MODE-PLAN.md`). It runs `y2-platform usb-sd-disk on|off`.
+
 Library's hint line names the audio the last scan left out because Reborn cannot play its type ("43 files can't
 be played here (WMA, DSD), so they aren't in your library.", Y2Reborn #104); without such files there is no line.
 
@@ -92,6 +102,18 @@ be played here (WMA, DSD), so they aren't in your library.", Y2Reborn #104); wit
 `reborn-light` keeps the native drawing and `reborn_ui::light` recolours each finished frame (tokens to light
 counterparts, glass to black, greys turned around, bright colours darkened to 4.5:1; covers untouched). Type on an
 accent fill uses `color::ON_ACCENT`, which stays white there.
+
+Display's **Battery Saver** (power plan 2026-11; a picker: Off, **At 15 %** by default, On) caps the screen at
+30 % brightness and 15 s without a button press and stops Reborn's animation (`Ui::ui_motion`); the music and the
+listener's own Brightness and Screen Off After stay as set. At 15 % turns it on while the battery is at or below
+15 % with no cable, says so once in a toast, and the row then reads "On now"
+(`reborn_core::saver`, `runtime/saver.rs`). The picker is `Screen::SettingsDisplay` with the filter
+`battery_saver`.
+
+Sound's **Equalizer** belongs to the output playing (Y2Reborn #222): the speaker, the headphone jack and each
+Bluetooth device keep their own preset, Custom bands and headphone profile, and the title names the one it
+changes ("Equalizer · AirPods Pro"). An output heard for the first time starts with the equalizer that was
+playing. It needs no switch and no row: it is still set once, once per output (`reborn_core::output_eq`).
 
 Shuffle and Repeat are on Now Playing's menu, the sleep timer on Now Playing too: things you change while
 listening stay where you listen.

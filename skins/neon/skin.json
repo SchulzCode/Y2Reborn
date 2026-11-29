@@ -58,6 +58,7 @@
   "battery_fill": "images/battery_fill.png",
   "battery_low": "images/battery_low.png",
   "fill": "images/fill.png",
+  "fill_wide": "images/fill_wide.png",
   "glow": "images/glow.png",
   "glow_cyan": "images/glow_cyan.png",
   "highlight": "images/highlight.png",
@@ -1666,13 +1667,14 @@
     "h": 10,
     "value": "volume",
     "track_image": "track",
-    "fill_image": "fill",
+    "fill_image": "fill_wide",
     "slice": [
      5,
      4,
      5,
      4
-    ]
+    ],
+    "fill_mode": "reveal"
    },
    {
     "type": "text",
@@ -1804,13 +1806,14 @@
     "h": 10,
     "value": "progress",
     "track_image": "track",
-    "fill_image": "fill",
+    "fill_image": "fill_wide",
     "slice": [
      5,
      4,
      5,
      4
-    ]
+    ],
+    "fill_mode": "reveal"
    },
    {
     "type": "text",

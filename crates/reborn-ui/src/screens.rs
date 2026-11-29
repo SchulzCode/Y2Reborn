@@ -21,6 +21,7 @@ pub fn visible_rows_for(screen: Screen) -> usize {
         Screen::Folders | Screen::Queue => 5,
         Screen::Tracks | Screen::Artists | Screen::Genres => 6,
         Screen::Music => views_library::MUSIC_ROWS,
+        Screen::Home => views_library::HOME_ROWS,
         _ => 6,
     }
 }
@@ -29,6 +30,7 @@ pub fn draw(ui: &Ui, m: &AppModel, tracks: &[Track], has_art: bool) -> Vec<Quad>
     if let Some(skin) = ui.skin.as_deref() {
         return skinned(ui, skin, m, tracks, has_art);
     }
+    ui.skin_animated.set(false);
     let mut c = Canvas::new();
     c.rect(0., 0., WIDTH, HEIGHT, color::BG);
     if matches!(
@@ -288,6 +290,7 @@ fn film_playing(m: &AppModel) -> bool {
 }
 
 fn skinned(ui: &Ui, skin: &Skin, m: &AppModel, tracks: &[Track], has_art: bool) -> Vec<Quad> {
+    ui.skin_animated.set(false);
     let mut c = Canvas::new();
     c.rect(0., 0., WIDTH, HEIGHT, skin.bg());
     if matches!(
@@ -308,12 +311,15 @@ fn skinned(ui: &Ui, skin: &Skin, m: &AppModel, tracks: &[Track], has_art: bool) 
     if ui.update_run {
         views_settings::update_overlay(&mut c, ui, m);
         skin::remap(&mut c, 1, &skin.palette, ui.cover_accent());
-        skinned_overlays(&mut c, ui, skin, m, tracks);
+        skinned_overlays(&mut c, ui, skin, m, tracks, &[]);
         return c.finish();
     }
     let start = c.draw.len();
+    let mut keys: &[&str] = &[];
     match skin_layout(skin, ui, m, tracks) {
         Some((_, layout, page)) => {
+            let empty = m.screen == Screen::Albums && ui.row_count(m, tracks) == 0;
+            keys = layout_keys(m, page.as_ref(), empty);
             let native = |c: &mut Canvas| native_screen(c, ui, m, tracks, has_art, interactive);
             let scene = Scene {
                 ui,
@@ -327,6 +333,7 @@ fn skinned(ui: &Ui, skin: &Skin, m: &AppModel, tracks: &[Track], has_art: bool) 
                 message: None,
                 opacity: 1.,
                 native: Some(&native),
+                keys,
                 label_end: Default::default(),
             };
             skin::draw_layout(&mut c, &scene, layout);
@@ -338,13 +345,28 @@ fn skinned(ui: &Ui, skin: &Skin, m: &AppModel, tracks: &[Track], has_art: bool) 
             }
         }
     }
-    skinned_overlays(&mut c, ui, skin, m, tracks);
+    skinned_overlays(&mut c, ui, skin, m, tracks, keys);
+    // Only the skin's own lists move (#114): Reborn's drawing under a skin keeps still as before.
+    c.moving.retain(|mark| match mark {
+        crate::canvas::Moving::Rows { .. } => true,
+        crate::canvas::Moving::Focus { layer, .. } => *layer >= 2,
+        _ => false,
+    });
+    crate::motion::apply(ui, m, &mut c);
+    ui.skin_animated.set(c.animated);
     c.finish()
 }
 
 /// `overlays` for a skin: its sheet, dialog, toast and volume layouts where
 /// it has them, else Reborn's own in the skin's palette.
-fn skinned_overlays(c: &mut Canvas, ui: &Ui, skin: &Skin, m: &AppModel, tracks: &[Track]) {
+fn skinned_overlays(
+    c: &mut Canvas,
+    ui: &Ui,
+    skin: &Skin,
+    m: &AppModel,
+    tracks: &[Track],
+    keys: &[&'static str],
+) {
     let scene = |sheet, message, opacity| Scene {
         ui,
         m,
@@ -357,6 +379,7 @@ fn skinned_overlays(c: &mut Canvas, ui: &Ui, skin: &Skin, m: &AppModel, tracks: 
         message,
         opacity,
         native: None,
+        keys,
         label_end: Default::default(),
     };
     // A sheet or dialog: (title, body, rows, focus, danger, is a dialog).
@@ -649,8 +672,8 @@ fn modal(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
             let title = song.unwrap_or(title);
             components::action_sheet(c, &title, &subtitle, &sheet, focus);
         }
-        // Its own panel (`views_quick`), drawn with the other overlays.
-        Some(Modal::QuickMenu) => {}
+        // Their own overlays (`views_quick`), drawn with the other overlays.
+        Some(Modal::QuickMenu | Modal::BookSpeed) => {}
         _ => components::action_sheet(c, &title, &body, &sheet, focus),
     }
 }
@@ -756,7 +779,11 @@ pub fn screen_title(m: &AppModel) -> String {
         Screen::AudiobookshelfLibraries => "Libraries".into(),
         Screen::AudiobookshelfBooks => "Books".into(),
         Screen::AudiobookshelfBook => "Book".into(),
-        Screen::Equalizer => "Equalizer".into(),
+        // Each output has its own (#222): the title says whose this is.
+        Screen::Equalizer => m.settings.eq_output.as_ref().map_or_else(
+            || "Equalizer".into(),
+            |output| format!("Equalizer · {}", output.label()),
+        ),
         Screen::SettingsPlayback => "Playback".into(),
         Screen::Crossfade => "Crossfade".into(),
         Screen::Balance => "Balance".into(),
@@ -772,9 +799,14 @@ pub fn screen_title(m: &AppModel) -> String {
         Screen::HomeMenu => "Home Menu".into(),
         Screen::SettingsLibrary if m.navigation.filter == crate::SHARE => "Wi-Fi Share".into(),
         Screen::SettingsLibrary => "Library".into(),
+        Screen::SettingsDisplay if m.navigation.filter == crate::BATTERY_SAVER => {
+            "Battery Saver".into()
+        }
         Screen::SettingsDisplay => "Display".into(),
         Screen::Customize => crate::customize::title(&m.navigation.filter),
-        Screen::Audiobooks => "Audiobooks".into(),
+        Screen::Audiobooks => crate::views_books::parse_series(&m.navigation.filter)
+            .map_or("Audiobooks", |(_, name)| name)
+            .into(),
         Screen::Videos => "Videos".into(),
         Screen::Book => "Audiobook".into(),
         Screen::SettingsSystem => "Service".into(),

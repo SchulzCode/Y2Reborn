@@ -30972,6 +30972,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -30980,6 +30981,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -31068,6 +31074,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -31076,6 +31083,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -31164,6 +31176,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -31172,6 +31185,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -31260,6 +31278,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -31268,6 +31287,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -31345,6 +31369,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -31353,6 +31378,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -31430,6 +31460,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -31438,6 +31469,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -31515,6 +31551,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -31523,6 +31560,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -31611,6 +31653,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -31619,6 +31662,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -31703,6 +31751,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -31711,6 +31760,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -31795,6 +31849,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -31803,6 +31858,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -31880,6 +31940,23 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": "suspended",
+    "changes": [
+     {
+      "at": "<volatile>",
+      "detail": "none to developer, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "musb-hdrc.0",
+      "event": "bound"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "suspended",
+      "event": "cable"
+     }
+    ],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [
@@ -31891,6 +31968,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Starting",
     "views": []
    }
@@ -31979,6 +32061,23 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": "not attached",
+    "changes": [
+     {
+      "at": "<volatile>",
+      "detail": "none to developer, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "musb-hdrc.0",
+      "event": "bound"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "not attached",
+      "event": "cable"
+     }
+    ],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [
@@ -31990,6 +32089,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Disconnected",
     "views": []
    }
@@ -32078,6 +32182,23 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": "configured",
+    "changes": [
+     {
+      "at": "<volatile>",
+      "detail": "none to developer, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "musb-hdrc.0",
+      "event": "bound"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "configured",
+      "event": "cable"
+     }
+    ],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [
@@ -32089,6 +32210,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Ready",
     "views": []
    }
@@ -32166,6 +32292,18 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": "not attached",
+    "changes": [
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "functionfs_mount_failed",
+      "event": "failed"
+     }
+    ],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -32174,6 +32312,11 @@
     "refresh_generation": 0,
     "restarts": 1,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Failed",
     "views": []
    }
@@ -32262,6 +32405,28 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": "configured",
+    "changes": [
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "[Errno 2] No such file or directory: '/usr/sbin/umtprd'",
+      "event": "failed"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "[Errno 2] No such file or directory: '/usr/sbin/umtprd'",
+      "event": "failed"
+     }
+    ],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -32270,6 +32435,11 @@
     "refresh_generation": 0,
     "restarts": 2,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Failed",
     "views": []
    }
@@ -32358,6 +32528,58 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": "not attached",
+    "changes": [
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "[Errno 2] No such file or directory: '/usr/sbin/umtprd'",
+      "event": "failed"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "[Errno 2] No such file or directory: '/usr/sbin/umtprd'",
+      "event": "failed"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "[Errno 2] No such file or directory: '/usr/sbin/umtprd'",
+      "event": "failed"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "[Errno 2] No such file or directory: '/usr/sbin/umtprd'",
+      "event": "failed"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "[Errno 2] No such file or directory: '/usr/sbin/umtprd'",
+      "event": "failed"
+     }
+    ],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -32366,6 +32588,11 @@
     "refresh_generation": 0,
     "restarts": 5,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Failed",
     "views": []
    }
@@ -32443,6 +32670,18 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": "not attached",
+    "changes": [
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "configfs_mount_failed",
+      "event": "failed"
+     }
+    ],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -32451,6 +32690,11 @@
     "refresh_generation": 0,
     "restarts": 1,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Failed",
     "views": []
    }
@@ -32528,6 +32772,18 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": "not attached",
+    "changes": [
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "functionfs_mount_failed",
+      "event": "failed"
+     }
+    ],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -32536,6 +32792,11 @@
     "refresh_generation": 0,
     "restarts": 1,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Failed",
     "views": []
    }
@@ -32613,6 +32874,18 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": "not attached",
+    "changes": [
+     {
+      "at": "<volatile>",
+      "detail": "none to mtp, drive false",
+      "event": "setup"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "[Errno 2] No such file or directory: '/usr/sbin/umtprd'",
+      "event": "failed"
+     }
+    ],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -32621,6 +32894,11 @@
     "refresh_generation": 0,
     "restarts": 1,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Failed",
     "views": []
    }
@@ -32698,6 +32976,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -32706,6 +32985,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -32794,6 +33078,18 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": "not attached",
+    "changes": [
+     {
+      "at": "<volatile>",
+      "detail": "unsupported_usb_mode",
+      "event": "failed"
+     },
+     {
+      "at": "<volatile>",
+      "detail": "unsupported_usb_mode",
+      "event": "failed"
+     }
+    ],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -32802,6 +33098,11 @@
     "refresh_generation": 0,
     "restarts": 2,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Failed",
     "views": []
    }
@@ -32879,6 +33180,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -32887,6 +33189,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -32978,6 +33285,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -32986,6 +33294,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -33004,6 +33317,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -33012,6 +33326,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -33131,6 +33450,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -33139,6 +33459,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -33233,6 +33558,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -33241,6 +33567,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -33335,6 +33666,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -33343,6 +33675,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -33462,6 +33799,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -33470,6 +33808,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -33550,6 +33893,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -33558,6 +33902,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -33638,6 +33987,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -33646,6 +33996,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -33737,6 +34092,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -33745,6 +34101,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }
@@ -33839,6 +34200,7 @@
     "block_export": false,
     "boot_id": "boot-a",
     "cable": null,
+    "changes": [],
     "error": null,
     "filesystem_owner": "linux",
     "functions": [],
@@ -33847,6 +34209,11 @@
     "refresh_generation": 0,
     "restarts": 0,
     "schema": "org.y2linux.usb-transfer/v1",
+    "sd_disk": {
+     "enabled": false,
+     "reason": null,
+     "state": "Off"
+    },
     "state": "Unavailable",
     "views": []
    }

@@ -20,6 +20,10 @@ use crate::{
 };
 use reborn_core::Action;
 
+/// The longest name for the player, in bytes: the radio daemon's limit
+/// (`y2p_contract::radiod::NAME_MAX_BYTES`, checked by the app's tests).
+pub const DEVICE_NAME_MAX_BYTES: usize = 32;
+
 /// What the typed text is for.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Purpose {
@@ -49,6 +53,8 @@ pub enum Purpose {
         username: String,
     },
     AbsSearch,
+    /// The name cars, phones and headphones list the player by (#217).
+    DeviceName,
 }
 
 impl std::fmt::Debug for Purpose {
@@ -60,7 +66,7 @@ impl std::fmt::Debug for Purpose {
 impl Purpose {
     fn max_chars(&self) -> usize {
         match self {
-            // WPA passphrases: 8 to 63 printable ASCII characters.
+            // WPA passphrases: 8 to 63 bytes.
             Self::WifiPassword { .. } => 63,
             // An SSID: up to 32 bytes.
             Self::WifiName => 32,
@@ -71,7 +77,16 @@ impl Purpose {
             Self::AbsServer => 200,
             Self::AbsUsername { .. } | Self::AbsSearch => 128,
             Self::AbsPassword { .. } => 256,
+            Self::DeviceName => DEVICE_NAME_MAX_BYTES,
         }
+    }
+    /// Wi-Fi limits are in bytes (a 32 byte SSID, a 63 byte passphrase), and so is the
+    /// player's Bluetooth name, so an accented letter takes two.
+    fn counts_bytes(&self) -> bool {
+        matches!(
+            self,
+            Self::WifiName | Self::WifiPassword { .. } | Self::DeviceName
+        )
     }
     fn secret(&self) -> bool {
         matches!(
@@ -91,6 +106,7 @@ impl Purpose {
             Self::AbsServer | Self::AbsUsername { .. } => "Next",
             Self::AbsPassword { .. } => "Sign In",
             Self::AbsSearch => "Search",
+            Self::DeviceName => "Save",
         }
     }
     pub(crate) fn title(&self) -> String {
@@ -108,6 +124,7 @@ impl Purpose {
             Self::AbsUsername { .. } => "Audiobookshelf Username".into(),
             Self::AbsPassword { .. } => "Audiobookshelf Password".into(),
             Self::AbsSearch => "Search Audiobookshelf".into(),
+            Self::DeviceName => "Name".into(),
         }
     }
     fn prompt(&self) -> String {
@@ -129,6 +146,7 @@ impl Purpose {
             Self::AbsUsername { .. } => "Username".into(),
             Self::AbsPassword { .. } => "Password".into(),
             Self::AbsSearch => "Title or author".into(),
+            Self::DeviceName => "What cars and headphones show (empty: Y2Linux)".into(),
         }
     }
 }
@@ -387,7 +405,7 @@ impl Keyboard {
             Key::Char(c) => self.type_char(c),
             Key::Space => self.type_char(' '),
             Key::Delete => {
-                if self.text.pop().is_some() {
+                if crate::clusters::pop(&mut self.text) {
                     Outcome::Edited
                 } else {
                     Outcome::Stay
@@ -420,7 +438,11 @@ impl Keyboard {
     }
 
     fn type_char(&mut self, c: char) -> Outcome {
-        if self.text.chars().count() >= self.purpose.max_chars() {
+        if self.purpose.counts_bytes() {
+            if self.text.len() + c.len_utf8() > self.purpose.max_chars() {
+                return Outcome::Stay;
+            }
+        } else if self.text.chars().count() >= self.purpose.max_chars() {
             return Outcome::Stay;
         }
         self.text.push(c);
@@ -854,6 +876,40 @@ mod tests {
     }
 
     #[test]
+    fn the_players_name_takes_32_bytes() {
+        // #217: the radio daemon's limit, in bytes like a network name.
+        let mut k = Keyboard::new(Purpose::DeviceName, "Kitchen");
+        for _ in 0..40 {
+            k.type_char('é');
+        }
+        assert_eq!(k.text.len(), 31, "7 + 12 two-byte letters");
+        k.type_char('x');
+        assert_eq!(k.text.len(), 32);
+        k.type_char('x');
+        assert_eq!(k.text.len(), 32, "full");
+        assert!(!Purpose::DeviceName.secret());
+        assert_eq!(Purpose::DeviceName.done_label(), "Save");
+    }
+
+    #[test]
+    fn wifi_limits_count_bytes_not_letters() {
+        // 'é' is two bytes: 16 of them fill a 32 byte network name, and a 17th
+        // (or a one byte letter after them) does not fit.
+        let mut k = kb(Purpose::WifiName);
+        for _ in 0..20 {
+            k.type_char('é');
+        }
+        assert_eq!(k.text.len(), 32);
+        assert_eq!(k.type_char('a'), Outcome::Stay);
+        // Other fields still count letters.
+        let mut s = kb(Purpose::LibrarySearch);
+        for _ in 0..50 {
+            s.type_char('é');
+        }
+        assert_eq!(s.text.chars().count(), 40);
+    }
+
+    #[test]
     fn arrows_move_and_wrap_and_select_types() {
         let mut k = kb(Purpose::LibrarySearch);
         assert_eq!(k.focused(), Key::Char('q'));
@@ -960,6 +1016,19 @@ mod tests {
         let before = (k.row, k.col, k.text.clone());
         k.action(Action::WheelClockwise(3));
         assert_eq!(before, (k.row, k.col, k.text.clone()));
+    }
+
+    /// Renaming a playlist named with emoji (Y2Reborn #213): Delete takes a
+    /// skin-toned emoji or a flag in one press, never half of it.
+    #[test]
+    fn delete_removes_a_whole_emoji() {
+        let mut k = Keyboard::new(Purpose::RadioSearch, "Mix 🇮🇹👍🏽");
+        k.row = 2;
+        k.col = 8;
+        assert_eq!(k.action(Action::Select), Outcome::Edited);
+        assert_eq!(k.text, "Mix 🇮🇹");
+        assert_eq!(k.action(Action::Select), Outcome::Edited);
+        assert_eq!(k.text, "Mix ");
     }
 
     #[test]

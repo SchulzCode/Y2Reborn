@@ -326,6 +326,10 @@ impl Ui {
         {
             return self.playlist_context_rows(m, key.unwrap_or(""));
         }
+        // A series row opens its books; it has no menu of its own.
+        if key.is_some_and(|k| k.starts_with(crate::views_books::SERIES)) {
+            return vec![];
+        }
         if let Some(book) = key
             .and_then(|k| k.strip_prefix("book:"))
             .map(str::to_owned)
@@ -477,6 +481,7 @@ impl Ui {
             Some(Modal::EqBand(_)) => (-12..=12)
                 .map(|gain| Item::new(format!("{gain:+} dB"), format!("eq_gain:{gain}")))
                 .collect(),
+            Some(Modal::BookSpeed) => vec![],
             Some(Modal::DateField(field)) => date_time::picker(self, m, field).0,
             Some(Modal::SleepTimer) => {
                 use reborn_core::SleepChoice;
@@ -488,6 +493,9 @@ impl Ui {
                         let (key, running) = match c {
                             SleepChoice::Off => ("sleep_set:off".to_owned(), String::new()),
                             SleepChoice::EndOfItem => ("sleep_set:end".to_owned(), "On".to_owned()),
+                            SleepChoice::EndOfQueue => {
+                                ("sleep_set:queue".to_owned(), "On".to_owned())
+                            }
                             SleepChoice::Minutes(n) => (
                                 format!("sleep_set:{n}"),
                                 sleep_minutes_left(m).map_or_else(String::new, |l| {
@@ -584,6 +592,10 @@ impl Ui {
                 "Sleep Timer",
                 "Turn the wheel to choose. Select starts it; Back cancels.",
             ),
+            Some(Modal::BookSpeed) => (
+                "Playback Speed",
+                "Turn the wheel, then Select · Back cancels.",
+            ),
             Some(Modal::Confirm(action)) => confirm_copy(action),
             Some(Modal::PlaylistPicker) => ("Add to Playlist", "Songs are added at the end."),
             Some(Modal::ContextMenu) => {
@@ -628,6 +640,5 @@ fn playing_book_rows(m: &AppModel, book: &reborn_core::books::Listening) -> Vec<
         Item::new("Speed", "book_speed").with_secondary(format!("{}×", speed_label(book.speed))),
         Item::new("Sleep Timer", "sleep_timer").with_secondary(sleep_label(m, true)),
         Item::new("Up Next", "show_queue"),
-        Item::new("Lyrics", "lyrics"),
     ]
 }

@@ -44,6 +44,7 @@ impl Ui {
                 match key.strip_prefix("sleep_set:") {
                     Some("off") => Effect::SetSleepTimer(reborn_core::SleepChoice::Off),
                     Some("end") => Effect::SetSleepTimer(reborn_core::SleepChoice::EndOfItem),
+                    Some("queue") => Effect::SetSleepTimer(reborn_core::SleepChoice::EndOfQueue),
                     Some(n) => n
                         .parse()
                         .map(|n| Effect::SetSleepTimer(reborn_core::SleepChoice::Minutes(n)))
@@ -51,6 +52,7 @@ impl Ui {
                     None => Effect::None,
                 }
             }
+            Some(Modal::BookSpeed) => Effect::None,
             Some(Modal::DateField(field)) => {
                 Self::close_modal(m);
                 if let Some(n) = key.strip_prefix("date_value:").and_then(|s| s.parse().ok()) {
@@ -182,16 +184,12 @@ impl Ui {
         }
     }
 
-    /// Now Playing's menu for a book; it stays open for the next press. Speed steps on;
+    /// Now Playing's menu for a book; it stays open for the next press.
     /// Previous/Next Chapter move one chapter at any distance (Y2Linux #103: the buttons stop
     /// at 10 minutes).
-    fn playing_book_effect(&mut self, m: &AppModel, menu_key: &str) -> Option<Effect> {
+    pub(crate) fn playing_book_effect(&mut self, m: &AppModel, menu_key: &str) -> Option<Effect> {
         let (book, part) = m.book_part()?;
         let forward = match menu_key {
-            "book_speed" => {
-                let speed = reborn_core::books::next_speed(book.speed);
-                return Some(Effect::SetBookSpeed(speed));
-            }
             "book_chapter_next" => true,
             "book_chapter_previous" => false,
             _ => return None,
@@ -217,6 +215,13 @@ impl Ui {
             .clone()
             .or_else(|| self.row_at(m, tracks, target).map(|r| r.key))
             .unwrap_or_default();
+        if menu_key == "book_speed" {
+            if let Some((book, _)) = m.book_part() {
+                self.speed_draft = Some(reborn_core::books::speed_percent(book.speed));
+                Self::open_modal(m, Modal::BookSpeed);
+            }
+            return Effect::None;
+        }
         if menu_key == "sleep_timer" {
             // A picker (#29): the wheel chooses, Select starts it, Back leaves
             // the timer as it was. It opens on the timer set, else 30 min.
@@ -513,12 +518,27 @@ impl Ui {
                         self.keyboard = None;
                         self.playlist_named(&purpose, text)
                     }
-                    Purpose::WifiName => {
-                        if text.is_empty() || text.len() > 32 {
-                            self.flash("Type the network's name (up to 32 characters)");
+                    Purpose::DeviceName => {
+                        // Empty puts back the standard name; the keyboard keeps to the limit.
+                        if text.len() > keyboard::DEVICE_NAME_MAX_BYTES {
+                            self.flash("Names take up to 32 bytes");
                             return Effect::None;
                         }
-                        self.open_wifi_keyboard(text, "", true);
+                        self.keyboard = None;
+                        Effect::BluetoothName(text)
+                    }
+                    Purpose::WifiName => {
+                        // A name may start or end with a space: keep it as typed.
+                        if text.is_empty() {
+                            self.flash("Type the network's name");
+                            return Effect::None;
+                        }
+                        if k.text.len() > 32 {
+                            self.flash("Network names take up to 32 bytes");
+                            return Effect::None;
+                        }
+                        let name = k.text.clone();
+                        self.open_wifi_keyboard(name, "", true);
                         Effect::None
                     }
                     Purpose::WifiPassword { ssid, hidden } => {

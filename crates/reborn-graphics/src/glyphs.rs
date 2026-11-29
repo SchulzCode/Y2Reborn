@@ -1,11 +1,12 @@
-//! The runtime glyph page and the CJK font file behind it.
+//! The runtime glyph page and the fallback font files behind it.
 //!
-//! Characters the built-in Open Sans pages lack (Japanese, Chinese, Korean)
-//! are rasterised at runtime by `reborn-ui` from Noto Sans CJK into one
-//! 1024x1024 coverage page. The UI writes glyph cells into the shared CPU copy
-//! here; the renderer uploads the rows that changed before it draws (and the
-//! whole page after it was (re)created), so neither crate needs the other's
-//! handles. Nothing is allocated until the first such glyph is drawn.
+//! Characters the built-in Open Sans pages lack (Japanese, Chinese, Korean,
+//! symbols and emoji) are rasterised at runtime by `reborn-ui` from the
+//! fallback fonts into one 1024x1024 coverage page. The UI writes glyph cells
+//! into the shared CPU copy here; the renderer uploads the rows that changed
+//! before it draws (and the whole page after it was (re)created), so neither
+//! crate needs the other's handles. Nothing is allocated until the first such
+//! glyph is drawn.
 use std::{
     fs::File,
     os::fd::AsRawFd,
@@ -16,13 +17,56 @@ use std::{
 /// Edge of the square glyph page, in texels.
 pub const GLYPH_PAGE: usize = 1024;
 
-/// Where the image installs the CJK fallback font (Buildroot package
-/// `y2-font-noto-cjk`): Noto Sans CJK JP Regular, OpenType/CFF, OFL-1.1.
-pub const CJK_FONT_PATH: &str = "/usr/share/fonts/noto-cjk/NotoSansCJKjp-Regular.otf";
-/// Overrides `CJK_FONT_PATH` (host previews and tests).
-pub const CJK_FONT_ENV: &str = "REBORN_CJK_FONT";
-/// Larger files are refused rather than mapped (the OTF is 16.5 MB).
-const CJK_FONT_MAX: u64 = 64 << 20;
+/// The runtime fallback fonts the image installs (OFL-1.1, Buildroot packages
+/// `y2-font-noto-cjk`, `y2-font-noto-emoji`, `y2-font-noto-symbols`,
+/// `y2-font-noto-symbols2`). Every one is optional: a missing file is simply
+/// not asked, and what no font has stays U+FFFD.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FallbackFont {
+    /// Noto Sans CJK JP Regular: kana, Hangul, Han (Beta 8.15).
+    Cjk,
+    /// Noto Emoji, the monochrome emoji font with its sequence ligatures
+    /// (ZWJ sequences, flags, keycaps, skin tones; Y2Reborn #213).
+    Emoji,
+    /// Noto Sans Symbols: technical, alchemical and other symbols (#213).
+    Symbols,
+    /// Noto Sans Symbols 2: dingbats, arrows, games, Braille, shapes (#213).
+    Symbols2,
+}
+
+impl FallbackFont {
+    pub const ALL: [Self; 4] = [Self::Cjk, Self::Emoji, Self::Symbols, Self::Symbols2];
+
+    /// Where the image installs the font.
+    pub const fn path(self) -> &'static str {
+        match self {
+            Self::Cjk => "/usr/share/fonts/noto-cjk/NotoSansCJKjp-Regular.otf",
+            Self::Emoji => "/usr/share/fonts/noto-emoji/NotoEmoji.ttf",
+            Self::Symbols => "/usr/share/fonts/noto-symbols/NotoSansSymbols.ttf",
+            Self::Symbols2 => "/usr/share/fonts/noto-symbols2/NotoSansSymbols2-Regular.ttf",
+        }
+    }
+    /// The variable that overrides `path` (host previews and tests).
+    pub const fn env(self) -> &'static str {
+        match self {
+            Self::Cjk => "REBORN_CJK_FONT",
+            Self::Emoji => "REBORN_EMOJI_FONT",
+            Self::Symbols => "REBORN_SYMBOLS_FONT",
+            Self::Symbols2 => "REBORN_SYMBOLS2_FONT",
+        }
+    }
+    const fn index(self) -> usize {
+        match self {
+            Self::Cjk => 0,
+            Self::Emoji => 1,
+            Self::Symbols => 2,
+            Self::Symbols2 => 3,
+        }
+    }
+}
+
+/// Larger files are refused rather than mapped (the CJK OTF is 16.5 MB).
+const FONT_MAX: u64 = 64 << 20;
 
 /// The A8 page as the UI last wrote it, and the rows not yet uploaded.
 #[derive(Default)]
@@ -79,16 +123,21 @@ pub fn glyph_page() -> MutexGuard<'static, GlyphPage> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The CJK font file, mapped read-only on first use and kept for the life of
-/// the process; `None` when it is missing (host previews, older images), and
-/// then the UI keeps drawing U+FFFD. Only touched pages become resident and
-/// they stay reclaimable page cache.
-pub fn cjk_font() -> Option<&'static [u8]> {
-    static FONT: OnceLock<Option<&'static [u8]>> = OnceLock::new();
-    *FONT.get_or_init(|| {
-        let path = std::env::var_os(CJK_FONT_ENV)
+/// A fallback font file, mapped read-only on first use and kept for the life
+/// of the process; `None` when it is missing (host previews, older images),
+/// and then the UI asks the next font or draws U+FFFD. Only touched pages
+/// become resident and they stay reclaimable page cache.
+pub fn fallback_font(font: FallbackFont) -> Option<&'static [u8]> {
+    static FONTS: [OnceLock<Option<&'static [u8]>>; 4] = [
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+    ];
+    *FONTS[font.index()].get_or_init(|| {
+        let path = std::env::var_os(font.env())
             .filter(|p| !p.is_empty())
-            .map_or_else(|| PathBuf::from(CJK_FONT_PATH), PathBuf::from);
+            .map_or_else(|| PathBuf::from(font.path()), PathBuf::from);
         map_read_only(&path)
     })
 }
@@ -97,7 +146,7 @@ fn map_read_only(path: &std::path::Path) -> Option<&'static [u8]> {
     let file = File::open(path).ok()?;
     let meta = file.metadata().ok()?;
     let len = meta.len();
-    if !meta.is_file() || len == 0 || len > CJK_FONT_MAX {
+    if !meta.is_file() || len == 0 || len > FONT_MAX {
         return None;
     }
     let len = usize::try_from(len).ok()?;

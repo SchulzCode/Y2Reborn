@@ -43,7 +43,8 @@ impl Ui {
                     .map(|r| (m.navigation.focus, r.key)),
             );
         }
-        if m.navigation.modal.is_some() {
+        // The speed slider has no rows: it is a value the wheel moves (PR #198).
+        if m.navigation.modal.is_some() && m.navigation.modal != Some(Modal::BookSpeed) {
             let rows = self.modal_rows(m, tracks);
             if rows.is_empty() {
                 m.navigation.modal = None;
@@ -98,13 +99,17 @@ impl Ui {
         self.volume_until.is_some()
             || self.power_hold.is_some()
             || self.spinning
+            || self.skin_animated.get()
             || self.in_motion()
+            || (self.ui_motion && self.motion.live())
             || glyph_cache::pending()
     }
 
     /// Motion that wants the panel's full frame rate: Cover Flow's glide and
-    /// the cover's flight, and (Beta 7.2) every eased value on its way, a
-    /// screen sliding in and the playing wave. Spinners stay at the calm rate.
+    /// the cover's flight, and (Beta 7.2) every eased value on its way and a
+    /// screen sliding in. Spinners and the playing wave stay at the calm rate
+    /// (Y2Reborn #197: the wave at the full rate doubled the CPU's work for
+    /// the length of every song played with the screen on).
     pub fn gliding(&self) -> bool {
         // A film's pictures come at their own times: the loop looks for one at the panel's
         // rate, but only a new picture is a reason to draw (`in_motion` leaves films out).
@@ -116,7 +121,7 @@ impl Ui {
         self.flow.borrow().moving()
             || self.transition_progress().is_some()
             || (self.ui_motion
-                && (self.motion.moving()
+                && (self.motion.settling()
                     || self.slide.borrow().is_some()
                     || self.folding.borrow().is_some()
                     || self.download_shown))
@@ -186,7 +191,13 @@ impl Ui {
         // A faster (or slower) book moves through its time at its speed.
         let speed = m.book_part().map_or(1., |(book, _)| book.speed);
         let ahead = (ahead as f32 * speed) as u64;
-        let length = m.current().map_or(u64::MAX, |t| t.duration_ms.max(1));
+        // A track without a length (a radio stream, a file whose duration
+        // is unknown) has no end to stop at: clamping it to 1 ms froze the
+        // elapsed time at 0:00 while motion was on.
+        let length = m.current().map_or(u64::MAX, |t| match t.duration_ms {
+            0 => u64::MAX,
+            ms => ms,
+        });
         (reported + ahead).min(length)
     }
 
@@ -434,7 +445,9 @@ impl Ui {
         }
         let downloading = m.platform.snapshot.update.phase
             == reborn_core::platform::UpdatePhase::Downloading
-            || m.platform.busy == Some(reborn_core::PlatformTask::UpdateStage);
+            || m.platform
+                .busy
+                .is_some_and(reborn_core::PlatformTask::is_update_stage);
         self.spinning = m.library.scanning || downloading || self.bt_busy.is_some();
         // Before Beta 7.6 the download drew at the spinners' calm rate
         // (≤ 29 fps): its sweep stepped ≈8 px a frame.

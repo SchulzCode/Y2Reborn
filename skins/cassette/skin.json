@@ -60,6 +60,7 @@
   "battery_fill": "images/battery_fill.png",
   "battery_low": "images/battery_low.png",
   "label": "images/label.png",
+  "reels": "images/reels.png",
   "strip": "images/strip.png",
   "tape": "images/tape.png"
  },
@@ -1716,6 +1717,28 @@
     "x": 34,
     "y": 78,
     "size": 96
+   },
+   {
+    "type": "image",
+    "x": 144,
+    "y": 209,
+    "w": 44,
+    "h": 44,
+    "image": "reels",
+    "frames": 6,
+    "fps": 8,
+    "if": "playing"
+   },
+   {
+    "type": "image",
+    "x": 291,
+    "y": 209,
+    "w": 44,
+    "h": 44,
+    "image": "reels",
+    "frames": 6,
+    "fps": 8,
+    "if": "playing"
    },
    {
     "type": "text",

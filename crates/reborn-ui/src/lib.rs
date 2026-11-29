@@ -8,6 +8,7 @@ mod buttons_page;
 mod canvas;
 mod catalog;
 pub mod charge;
+mod clusters;
 mod components;
 mod customize;
 mod date_time;
@@ -42,6 +43,7 @@ mod search;
 mod search_flow;
 mod selects;
 pub mod skin;
+mod storage_use;
 mod text;
 pub mod theme;
 mod time_zone;
@@ -58,6 +60,7 @@ mod views_quick;
 mod views_radio;
 mod views_search;
 mod views_settings;
+mod views_storage;
 mod views_system;
 pub mod views_videos;
 pub mod whats_new;
@@ -93,6 +96,11 @@ pub fn focus_target_count(quads: &[Quad]) -> usize {
 
 /// Library size stamp and the artist, album and song counts for it.
 type CountsCache = Option<((usize, usize), reborn_core::ArtistsList, [usize; 4])>;
+/// Library identity and its files by kind per source (Storage).
+type KindsCache = Option<(
+    (usize, usize),
+    std::collections::HashMap<String, storage_use::Kinds>,
+)>;
 /// Library identity, album filter key and its detail line.
 type DetailCache = Option<((usize, usize), String, String)>;
 /// A group menu's song count: (library, group key, songs).
@@ -304,6 +312,8 @@ pub struct BluetoothView {
     /// SBC quality is useful even when SBC is the peer's only usable codec.
     pub sbc_quality_available: bool,
     pub problem: Option<String>,
+    /// The name other devices list the player by; none hides System > About > Name (#217).
+    pub name: Option<String>,
 }
 
 /// Settings > Last.fm as the player knows it.
@@ -342,6 +352,8 @@ pub enum FmView {
 
 /// The filter of `Screen::SettingsLibrary` that is the Wi-Fi Share page.
 pub const SHARE: &str = "share";
+/// The filter of `Screen::SettingsDisplay` that is the Battery Saver picker.
+pub const BATTERY_SAVER: &str = "battery_saver";
 
 /// Settings → Library → Wi-Fi Share as the player knows it: empty while it is not running.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -474,6 +486,8 @@ pub struct Ui {
     pub pairing_focus: usize,
     /// The Brightness card follows the wheel until Select or Back.
     pub(crate) adjusting_brightness: bool,
+    /// Draft audiobook playback speed (in percent, 50..=200) while `Modal::BookSpeed` is open.
+    pub(crate) speed_draft: Option<u16>,
     /// A Home place carried in Customize > Home Menu (Y2Reborn #53).
     pub(crate) home_moving: Option<reorder::Carry>,
     /// The full-screen keyboard, while it is open.
@@ -502,6 +516,11 @@ pub struct Ui {
     pub accent: u32,
     /// The volume line is shown until this moment.
     pub volume_until: Option<Instant>,
+    /// The last volume change came from the wheel, not the volume buttons (skins' `volume_wheel`,
+    /// Y2Reborn #143).
+    pub volume_wheel: bool,
+    /// The skin's last frame showed a sprite sheet, so the next one differs (Y2Reborn #141).
+    pub(crate) skin_animated: std::cell::Cell<bool>,
     /// When the Power button reached the turn-off hold.
     pub power_hold: Option<Instant>,
     /// Fast list scrolling shows the current letter until this moment.
@@ -529,6 +548,7 @@ pub struct Ui {
     /// Station logos the last frame wanted: thumbnail key and logo address.
     wanted_logos: RefCell<Vec<(u64, String)>>,
     counts: RefCell<CountsCache>,
+    storage_use: RefCell<KindsCache>,
     /// A dialog the player raises by itself (Bluetooth failure, low battery).
     pub alert: Option<Alert>,
     alert_focus: usize,
@@ -732,8 +752,8 @@ pub(crate) fn update_charge_ok(m: &AppModel) -> bool {
 
 /// The running download can still be stopped: nothing changed on the player.
 pub(crate) fn update_cancellable(m: &AppModel) -> bool {
-    m.platform.busy == Some(PlatformTask::UpdateStage)
-        && !m.platform.download.is_some_and(|l| l.verifying)
+    m.platform.busy.is_some_and(PlatformTask::is_update_stage)
+        && !m.platform.download.as_ref().is_some_and(|l| l.verifying)
 }
 
 fn platform_task(name: &str) -> PlatformTask {
@@ -741,7 +761,7 @@ fn platform_task(name: &str) -> PlatformTask {
     match name {
         "health" => Health,
         "update_check" => UpdateCheck,
-        "update_stage" => UpdateStage,
+        "update_stage" => UpdateStage(None),
         "update_apply" => UpdateApply,
         "update_cancel" => UpdateCancel,
         "update_rollback" => UpdateRollback,
@@ -1101,6 +1121,8 @@ pub(crate) fn sleep_label(m: &AppModel, book: bool) -> String {
         Some(t) => match (t.choice, t.until) {
             (reborn_core::SleepChoice::EndOfItem, _) if book => "End of Chapter".into(),
             (reborn_core::SleepChoice::EndOfItem, _) => "End of Song".into(),
+            (reborn_core::SleepChoice::EndOfQueue, _) if book => "End of Book".into(),
+            (reborn_core::SleepChoice::EndOfQueue, _) => "End of Queue".into(),
             (_, Some(_)) => minutes_label(sleep_minutes_left(m).unwrap_or(1)),
             _ => "Off".into(),
         },
@@ -1113,6 +1135,8 @@ pub(crate) fn sleep_choice_label(choice: reborn_core::SleepChoice, book: bool) -
         reborn_core::SleepChoice::Off => "Off".into(),
         reborn_core::SleepChoice::EndOfItem if book => "End of Chapter".into(),
         reborn_core::SleepChoice::EndOfItem => "End of Song".into(),
+        reborn_core::SleepChoice::EndOfQueue if book => "End of Book".into(),
+        reborn_core::SleepChoice::EndOfQueue => "End of Queue".into(),
         reborn_core::SleepChoice::Minutes(n) => minutes_label(u64::from(n)),
     }
 }

@@ -13,11 +13,15 @@ pub mod home;
 pub use home::{HOME_HIDEABLE, HOME_PINNABLE};
 pub mod lyrics;
 mod names;
+pub mod output_eq;
+pub use output_eq::{EqOutput, OutputEq, MAX_OUTPUT_EQS};
 pub mod platform;
 pub mod play_stats;
 pub mod playlist;
 pub mod queue;
 mod radio;
+mod saver;
+pub use saver::{BatterySaver, SAVER_BRIGHTNESS, SAVER_PERCENT, SAVER_TIMEOUT_SECONDS};
 mod screens;
 pub use screens::Screen;
 pub mod scrobble;
@@ -465,6 +469,13 @@ pub struct Track {
     /// Release year from the date tag; 0 when the file has none (Y2Reborn #66).
     #[serde(default)]
     pub year: u16,
+    /// The series a book belongs to, from its SERIES, MVNM or grouping tag; empty
+    /// without one (Y2Linux #144). Only audiobooks use it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub series: String,
+    /// The book's place in that series as tagged (SERIES-PART or MVIN: "3", "2.5", "3/10").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub series_part: String,
     /// An audiobook part (`books::is_book`), set when the library loads; never
     /// stored, so the rule can change without a rescan.
     #[serde(default)]
@@ -496,6 +507,16 @@ impl Track {
     /// both codecs for one, picture first ("h264/aac"); a song has one codec.
     pub fn is_video(&self) -> bool {
         self.codec.contains('/')
+    }
+    /// A film's picture codec as FFmpeg names it ("h264", "hevc"); none for a song.
+    pub fn video_codec(&self) -> Option<&str> {
+        self.codec.split_once('/').map(|(picture, _)| picture)
+    }
+    /// A film whose picture this player shows (`rb_video_codec`: H.264, MPEG-4 Part 2, H.263,
+    /// DivX 3, VP8, VP9). Other films (HEVC, AV1, MPEG-2, …) are listed in Videos, not played.
+    pub fn video_playable(&self) -> bool {
+        self.video_codec()
+            .is_some_and(|c| ["h264", "mpeg4", "h263", "msmpeg4v3", "vp8", "vp9"].contains(&c))
     }
     /// The Album Artist tag the file carries (Last.fm gets this), not the
     /// album's the lists group it under (#45).
@@ -705,6 +726,8 @@ pub enum Modal {
     DateField(DateField),
     /// The sleep timer's lengths (Beta 8.36, #29).
     SleepTimer,
+    /// Playback speed slider for the playing audiobook (0.5×–2× in 0.05× steps).
+    BookSpeed,
     Confirm(ConfirmAction),
     /// "Add to Playlist": the playlists, the last used first, and New.
     PlaylistPicker,
@@ -751,7 +774,9 @@ pub enum PlatformTask {
     Refresh,
     Health,
     UpdateCheck,
-    UpdateStage,
+    /// Download and queue the release on offer; with its sequence, only that release (Y2Reborn
+    /// #192): the platform downloads nothing when the channel moved on since the check.
+    UpdateStage(Option<i64>),
     UpdateApply,
     UpdateCancel,
     UpdateRollback,
@@ -771,6 +796,9 @@ pub enum PlatformTask {
     /// Repair the SD card the platform marked (read-only with errors, or
     /// refused); damaged files may be shortened or removed.
     SdRepair,
+    /// The SD card opens on a connected computer as a USB drive (true) or as
+    /// a second storage of the music transfer (false).
+    SdDisk(bool),
     /// Error reports on (true) or off; off also drops the waiting reports.
     ReportEnable(bool),
     /// A new random install ID.
@@ -783,6 +811,13 @@ pub enum PlatformTask {
     /// Set the system clock to this instant (unix seconds), the owner's own
     /// date and time (#53); network time replaces it when Wi-Fi connects.
     SetClock(i64),
+}
+
+impl PlatformTask {
+    /// The download of an update, whichever release it is pinned to.
+    pub fn is_update_stage(self) -> bool {
+        matches!(self, PlatformTask::UpdateStage(_))
+    }
 }
 
 /// Presented platform state. Owned and filled by the application from the
@@ -879,6 +914,9 @@ pub struct Settings {
     /// Backlight level in percent of the panel maximum.
     #[serde(default = "default_brightness")]
     pub brightness: u8,
+    /// When Battery Saver is on (power plan 2026-11; Automatic until chosen).
+    #[serde(default)]
+    pub battery_saver: BatterySaver,
     /// How Albums and Audiobooks present their covers.
     #[serde(default)]
     pub album_view: AlbumView,
@@ -916,6 +954,12 @@ pub struct Settings {
     /// Audiobooks stand on Home once the library holds one (Beta 8.19).
     #[serde(default = "default_true")]
     pub audiobooks_on_home: bool,
+    /// Audiobooks shows each series as one row that opens its books (Y2Linux #144).
+    #[serde(default = "default_true")]
+    pub audiobook_series: bool,
+    /// Lists glide to the next row, in Reborn's look and in skins; off: they jump (Y2Reborn #114).
+    #[serde(default = "default_true")]
+    pub smooth_scrolling: bool,
     /// Playlists shown in another order than their file's, by path.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub playlist_sort: std::collections::BTreeMap<String, PlaylistSort>,
@@ -1000,6 +1044,13 @@ pub struct Settings {
     /// The profile plays instead of the five-band equalizer.
     #[serde(default)]
     pub eq_profile_on: bool,
+    /// The output whose equalizer the four `eq_*` fields above hold (#222); none in an
+    /// older session until an output plays.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eq_output: Option<EqOutput>,
+    /// The other outputs' equalizers, the most recently used first (`output_eq`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub output_eqs: Vec<OutputEq>,
 }
 
 /// How Albums and Audiobooks show their covers: Customize > Cover Flow.
@@ -1268,6 +1319,7 @@ impl Default for Settings {
             bluetooth_absolute_volume: false,
             codec_preference: CodecPreference::Auto,
             screen_timeout_seconds: 60,
+            battery_saver: BatterySaver::Automatic,
             music_directory: "/data/music".into(),
             replay_gain: ReplayGainMode::Off,
             eq_enabled: false,
@@ -1290,6 +1342,8 @@ impl Default for Settings {
             wheel_click: WheelClick::Off,
             speaker: true,
             audiobooks_on_home: true,
+            audiobook_series: true,
+            smooth_scrolling: true,
             playlist_sort: Default::default(),
             codec_revision: CODEC_REVISION,
             theme: String::new(),
@@ -1315,6 +1369,8 @@ impl Default for Settings {
             dac_filter: DacFilter::Fast,
             eq_profile: None,
             eq_profile_on: false,
+            eq_output: None,
+            output_eqs: Vec::new(),
         }
     }
 }
@@ -1322,14 +1378,7 @@ impl Settings {
     /// Keep a stored profile within what the engine plays: at most ten
     /// filters and a preamp that still covers them; drop an empty one.
     pub fn sanitize_eq_profile(&mut self) {
-        if let Some(p) = &mut self.eq_profile {
-            p.bands.truncate(eq::MAX_BANDS);
-            p.preamp_db = eq::safe_preamp_db(Some(p.preamp_db), &p.bands);
-        }
-        if self.eq_profile.as_ref().is_none_or(|p| p.bands.is_empty()) {
-            self.eq_profile = None;
-            self.eq_profile_on = false;
-        }
+        eq::sanitize_stored(&mut self.eq_profile, &mut self.eq_profile_on);
     }
     /// The filters and preamp playback uses: the headphone profile when it is
     /// on, else the five-band equalizer (no preamp; the limiter catches peaks).
@@ -1489,6 +1538,11 @@ pub struct AppModel {
     /// headphones are in and the speaker is on (#28). Set by the runtime.
     #[serde(skip)]
     pub speaker_active: bool,
+    /// The song on screen is opened again after a seek (`Buffering` for a moment): Now Playing
+    /// keeps its quality tag instead of "Starting…". Set by the runtime, ended by the decoder's
+    /// start or the next song (#151).
+    #[serde(skip)]
+    pub reopening: bool,
     #[serde(skip)]
     pub screen: Screen,
     pub settings: Settings,
@@ -1583,6 +1637,8 @@ pub enum Effect {
         path: String,
         operation: String,
     },
+    /// The name other devices list the player by; empty: the standard name (#217).
+    BluetoothName(String),
     Output(AudioOutput),
     ConfirmPairing(bool),
     ScreenSleep,
@@ -1626,6 +1682,9 @@ pub enum Effect {
     /// Read the chapter marks of this book's files (its page opened).
     LoadChapters(String),
     SetAudiobooksOnHome(bool),
+    /// Customize > Browsing > Audiobook Series.
+    SetAudiobookSeries(bool),
+    SetSmoothScrolling(bool),
     /// The playing book's speed (kept for that book).
     SetBookSpeed(u16),
     SetSleepTimer(SleepChoice),
@@ -1634,6 +1693,7 @@ pub enum Effect {
     SetPlaylistSort(std::path::PathBuf, PlaylistSort),
     SetRepeat(RepeatMode),
     SetScreenTimeout(u32),
+    SetBatterySaver(BatterySaver),
     /// Switch to the skin with this id ("" = Reborn's own look).
     SetTheme(String),
     /// Look for installed skins again (the picker opened).
@@ -1730,6 +1790,15 @@ pub enum Event {
 impl AppModel {
     pub fn current(&self) -> Option<&Track> {
         self.queue.get(self.queue_position)
+    }
+    /// The current song is stored on an SD card (not internal storage, not a
+    /// station): taking the card out ends it, taking nothing else does.
+    pub fn current_on_sd_card(&self) -> bool {
+        self.current().is_some_and(|t| {
+            self.sources
+                .iter()
+                .any(|s| s.id == t.source_id && matches!(s.kind, MediaSource::SdCard(_)))
+        })
     }
     pub fn replace_queue(&mut self, tracks: Vec<Track>, index: usize) -> Result<(), String> {
         if tracks.is_empty() || tracks.len() > MAX_QUEUE || index >= tracks.len() {
@@ -1850,6 +1919,7 @@ impl AppModel {
     pub fn apply(&mut self, event: Event) {
         match event {
             Event::TrackStarted { generation } if generation == self.generation => {
+                self.reopening = false;
                 self.playback = PlaybackState::Playing
             }
             Event::TrackEnded { generation } if generation == self.generation => {
@@ -1871,12 +1941,14 @@ impl AppModel {
                     (Some(next_position), _) if next_position > self.queue_position => {
                         self.queue_position = next_position;
                         self.position_ms = output_position_ms;
+                        self.reopening = false;
                         self.playback = PlaybackState::Buffering;
                     }
                     // Repeat All: the decoder went on from the end to the start.
                     (Some(_), Some(id)) if self.settings.repeat == RepeatMode::All => {
                         self.wrap_to(id);
                         self.position_ms = output_position_ms;
+                        self.reopening = false;
                         self.playback = PlaybackState::Buffering;
                     }
                     _ => {}
@@ -1998,8 +2070,7 @@ impl AppModel {
         m.settings.prepare_wired_start();
         m.settings.crossfade_ms = m.settings.crossfade_ms.min(30_000);
         m.settings.balance = m.settings.balance.clamp(-MAX_BALANCE, MAX_BALANCE);
-        m.settings.eq_bands.truncate(8);
-        m.settings.sanitize_eq_profile();
+        m.settings.sanitize_eq();
         m.settings.brightness = m.settings.brightness.clamp(BRIGHTNESS_MIN, 100);
         Ok(m)
     }
@@ -2076,6 +2147,20 @@ mod radio_station_tests {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn films_in_formats_the_player_cannot_show_are_films_that_do_not_play() {
+        let film = |codec: &str| Track {
+            codec: codec.into(),
+            ..Default::default()
+        };
+        assert!(film("h264/aac").video_playable());
+        assert!(film("mpeg4/mp3").video_playable());
+        assert!(film("hevc/aac").is_video());
+        assert!(!film("hevc/aac").video_playable());
+        assert!(!film("hevc/aac").is_music());
+        assert_eq!(film("av1/opus").video_codec(), Some("av1"));
+        assert!(!film("aac").is_video() && film("aac").video_codec().is_none());
+    }
     /// #77: 9.2.4's three wheel-click choices read as Off and On, and On is written under 9.2.4's
     /// `when_paused`, so 9.2.4 still reads it after Restore Previous System.
     #[test]
@@ -2116,6 +2201,20 @@ mod tests {
         m.invalidate();
         m.apply(Event::TrackStarted { generation: 0 });
         assert_eq!(m.playback, PlaybackState::Stopped)
+    }
+    #[test]
+    fn a_reopened_song_stays_reopening_until_the_decoder_starts_it() {
+        let mut m = AppModel {
+            generation: 3,
+            playback: PlaybackState::Buffering,
+            reopening: true,
+            ..Default::default()
+        };
+        // A report of an earlier opening is not this one's start.
+        m.apply(Event::TrackStarted { generation: 2 });
+        assert!(m.reopening && m.playback == PlaybackState::Buffering);
+        m.apply(Event::TrackStarted { generation: 3 });
+        assert!(!m.reopening && m.playback == PlaybackState::Playing);
     }
     #[test]
     fn queue_boundaries() {
@@ -2373,6 +2472,37 @@ mod tests {
         assert!(m.screen_off);
         m.apply(Event::ScreenWake);
         assert!(!m.screen_off);
+    }
+
+    #[test]
+    fn only_a_song_on_the_sd_card_is_lost_with_the_card() {
+        let source = |id: &str, kind| Source {
+            id: id.into(),
+            kind,
+            root: PathBuf::new(),
+            online: true,
+            mount: String::new(),
+            mount_id: None,
+        };
+        let mut m = AppModel {
+            sources: vec![
+                source("internal", MediaSource::Internal),
+                source("sd", MediaSource::SdCard("card".into())),
+            ],
+            ..Default::default()
+        };
+        let track = |source_id: &str| Track {
+            source_id: source_id.into(),
+            ..Default::default()
+        };
+        assert!(!m.current_on_sd_card(), "empty queue");
+        m.replace_queue(vec![track("internal")], 0).unwrap();
+        assert!(!m.current_on_sd_card(), "internal storage");
+        m.replace_queue(vec![track("sd")], 0).unwrap();
+        assert!(m.current_on_sd_card(), "SD card");
+        let station = RadioStation::default();
+        m.replace_queue(vec![Track::radio(&station)], 0).unwrap();
+        assert!(!m.current_on_sd_card(), "radio station");
     }
 
     #[test]

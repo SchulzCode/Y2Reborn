@@ -62,7 +62,12 @@ struct RawMetadata {
     probe_us: u64,
     io_bytes: u64,
     info_runs: u32,
+    series: [c_char; 512],
+    series_part: [c_char; 64],
 }
+// Pinned with RbMetadata in native/media.c (a _Static_assert there).
+const _: () = assert!(std::mem::size_of::<RawMetadata>() == RB_METADATA_SIZE);
+const RB_METADATA_SIZE: usize = 4912;
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct RawEqBand {
@@ -593,6 +598,9 @@ pub struct Metadata {
     pub probe_us: u64,
     pub io_bytes: u64,
     pub info_runs: u32,
+    /// An audiobook's series tag and its place in it (Y2Linux #144).
+    pub series: String,
+    pub series_part: String,
 }
 
 impl Metadata {
@@ -647,6 +655,8 @@ impl Metadata {
             probe_us: meta.probe_us,
             io_bytes: meta.io_bytes,
             info_runs: meta.info_runs,
+            series: text(&meta.series),
+            series_part: text(&meta.series_part),
         }
     }
 }
@@ -1428,6 +1438,31 @@ mod tests {
         }
     }
     #[test]
+    fn a_read_fills_its_whole_block_with_the_first_sample_s_position() {
+        // MP3 (1152-sample frames), AAC (1024) and Opus (960) came one decoded frame per block,
+        // ~40 blocks a second through the decoder and output threads (Y2Reborn #176 follow-up).
+        for n in ["tone.mp3", "tone.m4a", "tone.opus"] {
+            let mut d = Decoder::open(&fixture(n), 48_000, Cancel::new().unwrap()).unwrap();
+            let mut blocks = Vec::new();
+            while let Some(p) = d.read().unwrap() {
+                blocks.push((p.frames, p.position_ms));
+            }
+            let (last, full) = blocks.split_last().unwrap();
+            assert!(
+                full.iter().all(|(frames, _)| *frames == 4096),
+                "{n}: {blocks:?}"
+            );
+            assert!(last.0 > 0 && last.0 <= 4096, "{n}");
+            let total: u64 = blocks.iter().map(|(frames, _)| frames).sum();
+            assert!((45_000..55_000).contains(&total), "{n}: {total}");
+            // Each block starts where the one before it ended (within one codec frame).
+            for pair in blocks.windows(2) {
+                let step = pair[1].1.saturating_sub(pair[0].1);
+                assert!((60..=110).contains(&step), "{n}: {blocks:?}");
+            }
+        }
+    }
+    #[test]
     fn every_fixture_format_reports_an_average_bitrate() {
         // Y2Linux #87: FLAC and Opus showed no bitrate. Their streams and containers carry none,
         // so it is the file's size over its length, as for any format that names none.
@@ -1604,6 +1639,98 @@ mod tests {
         )
         .unwrap();
         assert!(eq.metadata.filters.contains("alimiter"));
+    }
+    /// The whole of `name` decoded at `rate` into `format` under `dsp`, as one sample per channel
+    /// value (left first).
+    fn decode_samples(name: &str, rate: u32, format: PcmFormat, dsp: DspConfig) -> Vec<i32> {
+        let mut decoder = Decoder::open_with(
+            &fixture(name),
+            OutputSpec { rate, format },
+            dsp,
+            Cancel::new().unwrap(),
+        )
+        .unwrap();
+        let mut samples = Vec::new();
+        while let Some(block) = decoder.read().unwrap() {
+            match format {
+                PcmFormat::S16LE => samples.extend(
+                    block
+                        .data
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|s| i32::from(i16::from_le_bytes(*s))),
+                ),
+                _ => samples.extend(
+                    block
+                        .data
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|s| i32::from_le_bytes(*s)),
+                ),
+            }
+        }
+        samples
+    }
+    /// How far each S16 sample is from the exact value (the same signal in S32, rounded to 16
+    /// bits): (the largest distance, how many samples are off at all).
+    fn off_from_exact(s16: &[i32], s32: &[i32]) -> (i32, usize) {
+        assert_eq!(s16.len(), s32.len());
+        let mut largest = 0;
+        let mut off = 0;
+        for (a, b) in s16.iter().zip(s32) {
+            let exact = ((i64::from(*b) + 32_768) >> 16).clamp(-32_768, 32_767) as i32;
+            largest = largest.max((a - exact).abs());
+            off += usize::from(*a != exact);
+        }
+        (largest, off)
+    }
+    #[test]
+    fn a_16_bit_file_with_nothing_changing_it_reaches_s16_bit_exact() {
+        let dsp = || DspConfig::with_volume(100);
+        let s16 = decode_samples("flac-16-44100.flac", 44_100, PcmFormat::S16LE, dsp());
+        let s32 = decode_samples("flac-16-44100.flac", 44_100, PcmFormat::S32LE, dsp());
+        assert!(s16.len() > 10_000);
+        // No dither: every sample is the file's own, the S32 reading of it shifted down.
+        assert_eq!(off_from_exact(&s16, &s32), (0, 0));
+    }
+    #[test]
+    fn dither_goes_where_the_conversion_loses_information() {
+        let dsp = || DspConfig::with_volume(100);
+        // A 24-bit source: the last 8 bits are dithered away.
+        let s16 = decode_samples("flac-24-44100.flac", 44_100, PcmFormat::S16LE, dsp());
+        let s32 = decode_samples("flac-24-44100.flac", 44_100, PcmFormat::S32LE, dsp());
+        let (largest, off) = off_from_exact(&s16, &s32);
+        assert!(
+            off > s16.len() / 4,
+            "24-bit source not dithered: {off} of {}",
+            s16.len()
+        );
+        assert!(largest <= 3, "dither stays within a few LSB: {largest}");
+        // A 16-bit file at another rate: the resampler's output is not 16-bit.
+        let s16 = decode_samples("flac-16-44100.flac", 48_000, PcmFormat::S16LE, dsp());
+        let s32 = decode_samples("flac-16-44100.flac", 48_000, PcmFormat::S32LE, dsp());
+        let (largest, off) = off_from_exact(&s16, &s32);
+        assert!(off > s16.len() / 4, "resampled audio not dithered: {off}");
+        assert!(largest <= 3, "{largest}");
+        // A 16-bit file the graph changes (an EQ band): the filtered signal is not 16-bit either.
+        let eq = || DspConfig {
+            volume: 100,
+            eq_enabled: true,
+            eq_bands: vec![EqBand {
+                frequency_hz: 1000.0,
+                gain_db: -2.0,
+                q: 1.0,
+                kind: reborn_core::EqKind::Peak,
+            }],
+            ..Default::default()
+        };
+        let s16 = decode_samples("flac-16-44100.flac", 44_100, PcmFormat::S16LE, eq());
+        let s32 = decode_samples("flac-16-44100.flac", 44_100, PcmFormat::S32LE, eq());
+        let (largest, off) = off_from_exact(&s16, &s32);
+        assert!(off > s16.len() / 4, "filtered audio not dithered: {off}");
+        assert!(largest <= 3, "{largest}");
     }
     /// Decode the fixture with one filter and the given preamp; return the
     /// largest sample and the reported gain stage.
@@ -2212,6 +2339,20 @@ mod metadata_tests {
         }
     }
     #[test]
+    fn audiobook_series_tags_are_read_and_grouping_stands_in() {
+        let m = inspect("book-series.mp3");
+        assert_eq!(
+            (m.series.as_str(), m.series_part.as_str()),
+            ("Fixture Series", "2.5")
+        );
+        let m = inspect("book-series.m4b");
+        assert_eq!(
+            (m.series.as_str(), m.series_part.as_str()),
+            ("Fixture Group", "")
+        );
+        assert_eq!(inspect("m4a-aac.m4a").series, "", "no tag, no series");
+    }
+    #[test]
     fn wav_aiff_and_existing_mp4_vorbis_tags_use_the_same_mapping() {
         for name in ["metadata/tags.wav", "metadata/tags.aiff"] {
             let m = inspect(name);
@@ -2457,6 +2598,13 @@ mod metadata_tests {
             (0.45..0.55).contains(&ratio),
             "2x plays half as long: {ratio}"
         );
+        let (granular, _, filters) = run(1.65);
+        assert!(filters.ends_with(",atempo=1.65"), "{filters}");
+        let granular_ratio = granular as f64 / normal as f64;
+        assert!(
+            (0.55..0.66).contains(&granular_ratio),
+            "1.65x plays ~0.61x as long: {granular_ratio}"
+        );
         // Positions are the source's: the last block is near the end at any speed.
         assert!(end > 5_000 && fast_end > 5_000, "{end} {fast_end}");
         // Out of range is normal speed.
@@ -2497,6 +2645,18 @@ mod metadata_tests {
         // Music has no chapters.
         let mut song = MediaFile::open(&path("m4a-aac.m4a"), Cancel::new().unwrap()).unwrap();
         assert!(song.chapters().unwrap().is_empty());
+    }
+    #[test]
+    fn a_film_the_player_cannot_show_is_a_film_not_a_song() {
+        // Reddit 2026-11-22: HEVC episodes were read as their sound alone and listed as songs.
+        let codec = |name: &str| {
+            let file = MediaFile::open(&path(name), Cancel::new().unwrap()).unwrap();
+            (file.metadata.codec.clone(), file.metadata.artwork)
+        };
+        assert_eq!(codec("film-hevc.mp4"), ("hevc/aac".into(), false));
+        assert_eq!(codec("film-h264.mp4"), ("h264/aac".into(), true));
+        // A song's embedded cover is a still picture, never a film.
+        assert_eq!(codec("cover-3s.m4a").0, "aac");
     }
     #[test]
     fn an_m4b_with_its_cover_as_a_video_track_plays_without_the_video() {

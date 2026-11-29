@@ -228,8 +228,10 @@ impl Runtime {
                 .flash("Battery critically low. Connect a charger now."),
             _ => {}
         }
+        let saver = self.model.battery_saver_active();
         self.model.platform.battery = battery;
         self.dirty.mark_render();
+        self.follow_battery_saver(saver);
     }
 
     pub(crate) fn status(&self) -> Value {
@@ -276,6 +278,10 @@ impl Runtime {
                 }
             }
             PlaybackAction::Stop => {
+                // A start still opening its sink: without this it stays
+                // pending for good and every action answers "Audio output
+                // is still starting".
+                self.abandon_pending_reconfiguration();
                 self.model.invalidate();
                 self.playback.stop(self.model.generation);
                 self.model.playback = PlaybackState::Stopped;

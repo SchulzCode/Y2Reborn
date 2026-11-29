@@ -16,7 +16,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "skins"
@@ -34,6 +34,8 @@ FONTS = {
     "NotoSerif-Regular": "/usr/share/fonts/noto/NotoSerif-Regular.ttf",
     "NotoSerif-Bold": "/usr/share/fonts/noto/NotoSerif-Bold.ttf",
     "NotoSerif-Italic": "/usr/share/fonts/noto/NotoSerif-Italic.ttf",
+    "NotoSerifDisplay-Regular": "/usr/share/fonts/noto/NotoSerifDisplay-Regular.ttf",
+    "NotoSerifDisplay-Medium": "/usr/share/fonts/noto/NotoSerifDisplay-Medium.ttf",
     **{f"PixelifySans-{w}": str(ROOT / f"assets/fonts/pixelify/PixelifySans-{w}.ttf")
        for w in ("Regular", "Medium", "SemiBold", "Bold")},
 }
@@ -369,6 +371,43 @@ def volume_layout(st):
     ]
 
 
+def ipod_volume(st, y, x=24, w=432):
+    """The volume as an iPod shows it: on Now Playing in the progress bar's place (y: its top),
+    small and large speaker either side; elsewhere the usual box (Y2Reborn #143)."""
+    np = [R(0, y - 10, 480, 48, "bg"),
+          {"type": "icon", "x": x, "y": y - 1, "size": 13, "icon": "speaker", "color": "muted"},
+          bar(st, x + 22, y, w - 50, 12, "volume"),
+          {"type": "icon", "x": x + w - 20, "y": y - 4, "size": 20, "icon": "speaker", "color": "muted"},
+          T(x, y + 16, w, 20, "{volume}", "small", "muted", "center")]
+    return ([when("!screen_now_playing", e) for e in volume_layout(st)]
+            + [when("screen_now_playing", e) for e in np])
+
+
+def sheet_frames(frames):
+    """A sprite sheet: the pictures side by side (an image element's `frames`, Y2Reborn #141)."""
+    w, h = frames[0].size
+    sheet = Image.new("RGBA", (w * len(frames), h), (0, 0, 0, 0))
+    for i, im in enumerate(frames):
+        sheet.paste(im, (i * w, 0))
+    return sheet
+
+
+# 8 x 8 pixel icons for the title bar's indicators of the pixel-art skins, doubled to 16 x 16 and
+# tinted like Reborn's icons (`icons`, Y2Reborn #164).
+PIXEL_ICONS = {
+    "bluetooth": ["...w....", "...ww...", ".w.w.w..", "..www...", "..www...", ".w.w.w..", "...ww...", "...w...."],
+    "wifi": ["........", ".wwwwww.", "w......w", "..wwww..", ".w....w.", "...ww...", "........", "...ww..."],
+    "usb": ["wwwwwwww", "w......w", "w......w", "w......w", "wwwwwwww", "...ww...", "..wwww..", "........"],
+    "bolt": ["....ww..", "...ww...", "..ww....", ".wwwwww.", "....ww..", "...ww...", "..ww....", ".w......"],
+}
+
+
+def pixel_icons(skin):
+    for name, rows in PIXEL_ICONS.items():
+        skin.images[f"px_{name}"] = doubled(sprite(rows, {"w": "#FFFFFF"}))
+    skin.icons = {name: f"px_{name}" for name in PIXEL_ICONS}
+
+
 def battery_part(x, y, outline_image="battery", fill_image="battery_fill", low_image="battery_low"):
     return [
         {"type": "bar", "if": "!battery_low", "x": x + 2, "y": y + 2, "w": 22, "h": 10, "value": "battery", "fill_image": fill_image},
@@ -391,6 +430,7 @@ class Skin:
         self.colors: dict = {}
         self.parts: dict = {}
         self.screens: dict = {}
+        self.icons: dict = {}
 
     def write(self):
         if self.dir.exists():
@@ -417,6 +457,8 @@ class Skin:
         doc = {"format": 1, "name": self.name, "author": "Reborn", "version": "1.0",
                "description": self.description, "palette": self.palette, "colors": self.colors,
                "fonts": fonts, "images": images, "parts": self.parts, "screens": self.screens}
+        if self.icons:
+            doc["icons"] = self.icons
         # Independent copies: the finishing steps change elements in place.
         doc = json.loads(json.dumps(doc))
         if self.id in CLOCKS:
@@ -576,6 +618,8 @@ STATUS = {
     "winamp": {"bar": [status(404, 5, 14, 3, "bar_text", "bar_text/45")],
                "clock": {"w": 58}, "title": {None: {"x": 140, "w": 200}}},
     "zune": {"bar": [status(336, 6, 13, 4, "text", "muted")]},
+    "pixel-quest": {"bar": [status(434, 9, 16, 4, "text", "dim")]},
+    "gilded-grove": {"bar": [status(434, 9, 16, 4, "gold", "golddark")]},
 }
 
 
@@ -801,6 +845,7 @@ def nano_glass():
           T(24, 282, 100, 20, "{elapsed}", "small"), T(356, 282, 100, 20, "{remaining}", "small", "text", "right"),
           T(24, 314, 432, 34, "{output}", "body", "muted", "center")]
     standard(s, st, np)
+    s.screens["volume"] = ipod_volume(st, 266)
     return s
 
 
@@ -896,6 +941,7 @@ def mini(colour_id, name, bar_top, bar_bottom, hl_top, hl_bottom, accent):
         bar(st, 270, 300, 180, 10, "progress") | {"if": "has_track"},
         T(250, 246, 220, 22, "Nothing playing", "title2", "muted", "center", **{"if": "!has_track"})])
     standard(s, st, np, home)
+    s.screens["volume"] = ipod_volume(st, 252)
     return s
 
 
@@ -909,7 +955,14 @@ def terminal():
                "bartitle": ("NotoSansMono-Bold", 14, None), "big": ("NotoSansMono-Bold", 18, None),
                "detail": ("NotoSansMono-Regular", 14, None), "body": ("NotoSansMono-Regular", 13, None),
                "small": ("NotoSansMono-Regular", 12, None)}
-    s.images = {"scan": Image.new("RGBA", (2, 2), (0, 0, 0, 0))}
+    green = rgba("#3DFF6E")
+    seg = Image.new("RGBA", (6, 10), (0, 0, 0, 0))
+    ImageDraw.Draw(seg).rectangle([0, 0, 3, 9], fill=green)
+    cursor = Image.new("RGBA", (8, 14), green)
+    s.images = {"scan": Image.new("RGBA", (2, 2), (0, 0, 0, 0)),
+                # The progress bar in blocks (fill_mode tile, Y2Reborn #140); the prompt's cursor
+                # blinks while music plays (a sprite sheet: on, off; Y2Reborn #141).
+                "segment": seg, "cursor": sheet_frames([cursor, Image.new("RGBA", (8, 14), (0, 0, 0, 0))])}
     px = s.images["scan"]
     px.putpixel((0, 1), (0, 0, 0, 70))
     px.putpixel((1, 1), (0, 0, 0, 70))
@@ -921,7 +974,9 @@ def terminal():
     s.parts["titlebar"] = [R(0, 29, 480, 1, "text"),
                            T(380, 0, 92, 29, "[{battery}%]", "small", "text", "right")]
     s.parts["title"] = [T(10, 0, 360, 29, "reborn:~/{screen} $", "bartitle", "bar_text")]
+    prompt = ImageFont.truetype(FONTS["NotoSansMono-Bold"], 14).getlength("reborn:~/now_playing $ ")
     np = [P("titlebar"), T(10, 0, 360, 29, "reborn:~/now_playing $", "bartitle", "bar_text"),
+          I(10 + round(prompt), 8, 8, 14, "cursor", frames=2, fps=2, **{"if": "playing"}),
           T(16, 44, 300, 22, "TITLE  : {title}", "detail"), T(16, 68, 300, 22, "ARTIST : {artist}", "detail"),
           T(16, 92, 300, 22, "ALBUM  : {album}", "detail"), T(16, 116, 300, 22, "FORMAT : {quality}", "detail", "muted"),
           T(16, 140, 300, 22, "QUEUE  : {queue_index}/{queue_length}", "detail", "muted"),
@@ -931,7 +986,7 @@ def terminal():
           R(328, 42, 138, 138, "text", stroke=1),
           T(16, 236, 448, 20, "PROGRESS", "small", "muted"),
           R(16, 258, 448, 16, "text", stroke=1),
-          {"type": "bar", "x": 19, "y": 261, "w": 442, "h": 10, "value": "progress", "fill": "text"},
+          {"type": "bar", "x": 19, "y": 261, "w": 442, "h": 10, "value": "progress", "fill_image": "segment", "fill_mode": "tile"},
           T(16, 280, 448, 22, "[{elapsed} / {duration}]", "detail"),
           T(16, 318, 448, 24, "out: {output}_", "small", "dim"),
           I(0, 0, 480, 360, "scan")]
@@ -1006,6 +1061,8 @@ def winamp():
             e = rows_list(st, 44, 11 if e["if"].startswith("!has_status") else 10, w=464, x=8, cond=e["if"])
         out.append(e)
     s.screens["list"] = out
+    # Now Playing shows the volume itself; the line shows everywhere else (Y2Reborn #143).
+    s.screens["volume"] = [when("!screen_now_playing", e) for e in s.screens["volume"]]
     prune(s)
     return s
 
@@ -1077,6 +1134,25 @@ def big_type():
     return s
 
 
+def cassette_reels(frames=6):
+    """One reel of the tape's window (cream disc, dark hub, six holes on a ring) turning through
+    the 60 degrees after which it looks the same, `frames` steps side by side."""
+    out = []
+    for i in range(frames):
+        k, n = 4, 44
+        big = Image.new("RGBA", (n * k, n * k), (0, 0, 0, 0))
+        d = ImageDraw.Draw(big)
+        c = n * k / 2
+        d.ellipse([0, 0, n * k - 1, n * k - 1], fill=rgba("#E9DFC9"))
+        d.ellipse([c - 9 * k, c - 9 * k, c + 9 * k, c + 9 * k], fill=rgba("#1E1610"))
+        for a in range(0, 360, 60):
+            r = math.radians(a + i * 60 / frames)
+            x, y = c + 7 * k * math.cos(r), c + 7 * k * math.sin(r)
+            d.ellipse([x - 2 * k, y - 2 * k, x + 2 * k, y + 2 * k], fill=rgba("#E9DFC9"))
+        out.append(big.resize((n, n), Image.Resampling.LANCZOS))
+    return sheet_frames(out)
+
+
 def cassette():
     s = Skin("cassette", "Cassette", "Warm beige and brown with a tape for Now Playing.")
     s.palette = {"bg": "#E9DFC9", "text": "#2B1D12", "muted": "#5A4431", "dim": "#6C5743", "accent": "#B8471F",
@@ -1106,7 +1182,7 @@ def cassette():
     d.rectangle([180, 182, 267, 192], fill=rgba("#5A3E28"))
     for x, y in ((24, 196), (414, 196), (24, 22), (414, 22)):
         d.ellipse([x - 5, y - 5, x + 5, y + 5], fill=rgba("#6C5743"))
-    s.images = {"tape": tape,
+    s.images = {"tape": tape, "reels": cassette_reels(),
                 "label": rounded(vgrad(40, 30, [(0, "#C9572B"), (1, "#A23C17")]), 6),
                 "strip": vgrad(4, 32, [(0, "#4A3426"), (1, "#3B2A1E")]),
                 "battery": battery_pictures("#F3EBDA"), "battery_fill": vgrad(4, 10, [(0, "#E9DFC9"), (1, "#CDBFA3")]),
@@ -1122,6 +1198,9 @@ def cassette():
     np = [P("titlebar"), T(60, 0, 360, 32, "Side A · {queue_index}/{queue_length}", "bartitle", "bar_text", "center", tracking=1),
           I(16, 44, 448, 230, "tape"),
           {"type": "art", "x": 34, "y": 78, "size": 96},
+          # The reels turn while the tape plays (Y2Reborn #141).
+          I(144, 209, 44, 44, "reels", frames=6, fps=8, **{"if": "playing"}),
+          I(291, 209, 44, 44, "reels", frames=6, fps=8, **{"if": "playing"}),
           T(144, 70, 300, 26, "{title}", "big", "text"),
           T(144, 100, 300, 24, "{artist}", "detail", "muted"),
           T(144, 126, 300, 24, "{album}", "detail", "muted"),
@@ -1156,6 +1235,8 @@ def neon():
     s.images = {"sky": vgrad(4, 120, [(0, "#2C0F4A"), (1, "#12081F")]),
                 "highlight": hl, "glow": glow(240, "#FF3EA5", 0.9), "glow_cyan": glow(200, "#3EF0FF", 0.5),
                 "fill": rounded(hgrad(64, 10, "#3EF0FF", "#FF3EA5"), 5),
+                # Cyan to pink across the whole bar, shown as far as the value (Y2Reborn #140).
+                "fill_wide": rounded(hgrad(420, 10, "#3EF0FF", "#FF3EA5"), 5),
                 "track": rounded(Image.new("RGBA", (16, 10), rgba("#3A2357")), 5),
                 "battery": battery_pictures("#CBB2E8"), "battery_fill": hgrad(4, 10, "#3EF0FF", "#FF3EA5"),
                 "battery_low": vgrad(4, 10, [(0, "#FF6B5E"), (1, "#D93025")])}
@@ -1177,7 +1258,7 @@ def neon():
           T(232, 174, 232, 18, "{quality}", "small", "cyan", case="upper", tracking=1),
           {"type": "icon", "if": "shuffle", "x": 232, "y": 202, "size": 20, "icon": "shuffle", "color": "cyan"},
           {"type": "icon", "if": "repeat", "x": 262, "y": 202, "size": 20, "icon": "repeat_mode", "color": "cyan"},
-          bar(st, 30, 268, 420, 10, "progress"),
+          bar(st, 30, 268, 420, 10, "progress") | {"fill_image": "fill_wide", "fill_mode": "reveal"},
           T(30, 284, 100, 20, "{elapsed}", "small", "cyan"), T(350, 284, 100, 20, "{remaining}", "small", "cyan", "right"),
           T(30, 316, 420, 30, "{output}", "small", "dim", "center", case="upper", tracking=2)]
     home = [*sky, I(270, 60, 240, 240, "glow"),
@@ -1192,6 +1273,9 @@ def neon():
     standard(s, st, np, home)
     for k in ("list", "page"):
         s.screens[k] = [*sky] + s.screens[k]
+    for e in s.screens["volume"]:
+        if e.get("type") == "bar":
+            e.update(fill_image="fill_wide", fill_mode="reveal")
     return s
 
 
@@ -1426,7 +1510,8 @@ def bunny_bow():
     s.parts["title"] = [T(100, 0, 280, 32, "{screen}", "bartitle", "text", "center")]
     np = [P("titlebar"), T(100, 0, 280, 32, "Now Playing", "bartitle", "text", "center"),
           I(2, 40, 156, 68, "cloud"),
-          I(84, 198, 72, 32, "sparkles"),
+          I(84, 198, 72, 32, "sparkles", **{"if": "!playing"}),
+          I(84, 198, 72, 32, "twinkle", frames=2, fps=2, **{"if": "playing"}),
           I(4, 192, 144, 168, "bunny"),
           I(150, 46, 322, 266, "frame", slice=[8, 8, 8, 8]),
           {"type": "art", "x": 162, "y": 60, "size": 118, "radius": 6},
@@ -1460,6 +1545,11 @@ def bunny_bow():
             P("titlebar"), T(100, 0, 280, 32, "Bunny Bow", "bartitle", "text", "center")]
     s.parts["row310"] = row_elements(st, 310, False)
     s.parts["row310_focused"] = row_elements(st, 310, True)
+    # While music plays the sparkles twinkle (Y2Reborn #141): the second frame without them.
+    s.images["twinkle"] = sheet_frames([
+        s.images["sparkles"],
+        decor([(HEART_PX, 9, 0), (FLOWER_PX, 30, 2)], (36, 16))])
+    pixel_icons(s)
     standard(s, st, np, home)
     s.screens["volume"] = [I(40, 290, 400, 52, "frame", slice=[8, 8, 8, 8]),
                            {"type": "icon", "x": 56, "y": 305, "size": 22, "icon": "speaker", "color": "text"},
@@ -1472,10 +1562,823 @@ def bunny_bow():
 
 
 
+# ------------------------------------------------------------------ Pixel Quest
+# A premium pixel-art role-playing game: a dusk scene (dithered sky, stars, a moon, two mountain
+# ranges with pines) behind bevelled windows with gold corner gems, gold name plates, a gem
+# cursor, pixel icons and shadowed text. Every picture is drawn here and shown at its stored size
+# (the skin atlas is filtered linearly, so scaled pixel art would blur).
+
+PQ_SHADOW = "#05040F"
+PQ_INK = "#2A1A05"
+PQC = {
+    "k": PQ_SHADOW, "w": "#FFFFFF", "l": "#E8E4FF", "m": "#8C84D8", "d": "#2B2766",
+    "g": "#FFD45A", "G": "#FFF2B0", "o": "#C8901E", "O": "#8A5A10", "r": "#FF6E8A",
+    "s": "#C9C3E6", "t": "#6EE7A0", "T": "#2FA866",
+}
+PQ_SKY = [(34, "#0B0A1A"), (92, "#110E2A"), (140, "#18143C"), (184, "#21194F"),
+          (222, "#2D1F63"), (254, "#3B2574"), (282, "#4C2C82")]
+
+
+def pq_art(rows, colours=PQC, k=2):
+    return doubled(sprite(rows, colours), k)
+
+
+def pq_window(fill="#1B1846", alpha="C8"):
+    """A 16 x 16 art-pixel window, doubled (slice 12): a shadow line, a light and a mid bevel, a
+    dark inner line, a translucent fill and a gold gem in each corner."""
+    n = 16
+    im = Image.new("RGBA", (n, n), rgba(fill + alpha))
+    d = ImageDraw.Draw(im)
+    for i, c in enumerate((PQ_SHADOW, "#E8E4FF", "#8C84D8", "#2B2766")):
+        d.rectangle([i, i, n - 1 - i, n - 1 - i], outline=rgba(c))
+    for cx, cy in ((1, 1), (n - 2, 1), (1, n - 2), (n - 2, n - 2)):
+        for dx, dy, c in ((0, -1, "g"), (-1, 0, "g"), (1, 0, "O"), (0, 1, "O"), (0, 0, "G")):
+            im.putpixel((cx + dx, cy + dy), rgba(PQC[c]))
+    return doubled(im)
+
+
+def pq_plate():
+    """A gold name plate, 12 x 10 art pixels doubled (slice 8): dark outline, a highlight row and
+    a gold gradient."""
+    w, h = 12, 10
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, w - 1, h - 1], fill=rgba(PQ_SHADOW))
+    shades = ["#FFF2B0", "#FFE08A", "#FFD45A", "#F2C04A", "#E3AC38", "#D49A2C", "#C8901E", "#A8741A"]
+    for y in range(1, h - 1):
+        d.line([(1, y), (w - 2, y)], fill=rgba(shades[y - 1]))
+    for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        im.putpixel((x, y), (0, 0, 0, 0))
+    return doubled(im)
+
+
+def pq_dither(top, bottom, w=240):
+    """Two art rows between two sky bands: a checkerboard, doubled to 480 x 4."""
+    im = Image.new("RGBA", (w, 2), rgba(top))
+    for x in range(w):
+        im.putpixel((x, 0), rgba(bottom if x % 2 == 0 else top))
+        im.putpixel((x, 1), rgba(top if x % 2 == 0 else bottom))
+    return doubled(im)
+
+
+def pq_rand(seed):
+    while True:
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        yield seed
+
+
+def pq_stars():
+    """Stars on a clear 120 x 110 art grid (doubled to 240 x 220): dim dots, bright dots and a few
+    four-point twinkles."""
+    im = Image.new("RGBA", (120, 110), (0, 0, 0, 0))
+    r = pq_rand(4242)
+    for _ in range(46):
+        x, y, kind = next(r) % 120, next(r) % 110, next(r) % 9
+        if kind < 5:
+            im.putpixel((x, y), rgba("#6F68B8"))
+        elif kind < 8:
+            im.putpixel((x, y), rgba("#E8E4FF"))
+        elif 1 <= x < 119 and 1 <= y < 109:
+            im.putpixel((x, y), rgba("#FFFFFF"))
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                im.putpixel((x + dx, y + dy), rgba("#8C84D8"))
+    return doubled(im)
+
+
+def pq_moon():
+    """A 22 x 22 art moon with a shaded edge, craters and a one-pixel glow ring."""
+    n = 22
+    im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+    c = (n - 1) / 2
+    for y in range(n):
+        for x in range(n):
+            dist = math.hypot(x - c, y - c)
+            if dist <= 8.6:
+                shade = math.hypot(x - c + 2.5, y - c + 2.5)
+                im.putpixel((x, y), rgba("#FFF2C8" if shade < 8.2 else "#E3CF8E"))
+            elif dist <= 10.4 and (x + y) % 2 == 0:
+                im.putpixel((x, y), rgba("#FFF2C8" + "40"))
+    for cx, cy, rr in ((8, 9, 1.6), (13, 13, 1.2), (12, 7, 0.9)):
+        for y in range(n):
+            for x in range(n):
+                if math.hypot(x - cx, y - cy) <= rr:
+                    im.putpixel((x, y), rgba("#E3CF8E"))
+    return doubled(im)
+
+
+def pq_mountains():
+    """Two ranges on a 240 x 48 art strip (doubled to 480 x 96): a far violet range with snowy
+    peaks and a near dark range with a row of pines."""
+    w, h = 240, 48
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    far = [16, 10, 18, 6, 14, 20, 9, 15, 4, 12, 19, 8, 16]
+    near = [30, 24, 33, 27, 22, 31, 26, 34, 25, 29, 23, 32, 28]
+
+    def ridge(points, x):
+        seg = w / (len(points) - 1)
+        i = min(int(x / seg), len(points) - 2)
+        t = (x - i * seg) / seg
+        return points[i] + (points[i + 1] - points[i]) * t
+
+    for x in range(w):
+        top = round(ridge(far, x))
+        for y in range(top, h):
+            colour = "#3A2C78" if y > top + 1 else "#5A4AA0"
+            if y < top + 3 and min(far) + 3 > top:
+                colour = "#C9C3E6"
+            im.putpixel((x, y), rgba(colour))
+    for x in range(w):
+        top = round(ridge(near, x))
+        for y in range(top, h):
+            im.putpixel((x, y), rgba("#16123A" if y > top else "#241E52"))
+    r = pq_rand(77)
+    x = 2
+    while x < w - 4:
+        base = round(ridge(near, x)) + 1
+        tall = 6 + next(r) % 6
+        for i in range(tall):
+            half = (i + 2) // 3
+            for dx in range(-half, half + 1):
+                px, py = x + dx, base - tall + i
+                if 0 <= px < w and 0 <= py < h:
+                    im.putpixel((px, py), rgba("#0D0A24"))
+        x += 5 + next(r) % 7
+    for y in range(h - 6, h):
+        for x in range(w):
+            im.putpixel((x, y), rgba("#0A0818"))
+    return doubled(im)
+
+
+PQ_ICONS = {
+    "note": ["...wwww", "...w..w", "...w..w", "...w..w", ".www.ww", "wwww.ww", ".ww...."],
+    "person": ["..www..", ".wwwww.", ".wwwww.", "..www..", ".......", ".wwwww.", "wwwwwww"],
+    "disc": ["..www..", ".wwwww.", "www.www", "ww...ww", "www.www", ".wwwww.", "..www.."],
+    "star": ["...w...", "...w...", "wwwwwww", ".wwwww.", "..www..", ".ww.ww.", ".w...w."],
+    "chev": ["k..", "wk.", "wwk", "wk.", "k.."],
+    "check": ["....wk", "...wk.", "wk.wk.", ".wwk..", "..k..."],
+    "heart": [".kk.kk.", "kwwkwwk", "kwwwwwk", ".kwwwk.", "..kwk..", "...k..."],
+    "speaker": ["...k", "..kk", "kkwk", "kwwk", "kkwk", "..kk", "...k"],
+}
+
+
+def pq_icon(name):
+    """A white pixel icon with a dark outline, tinted where it is drawn."""
+    colours = {"k": PQ_SHADOW + "00", "w": "#FFFFFF"}
+    return pq_art(PQ_ICONS[name], colours)
+
+
+def pq_cursor():
+    return pq_art(["kk....", "kGk...", "kgGk..", "kggGk.", "kgggok", "kggok.", "kgok..", "kok...", "kk...."])
+
+
+def pq_focus():
+    """The focused row: gold fading to the right with gold edge rows, 40 x 17 art doubled."""
+    w, h = 40, 17
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    gold = rgba("#FFD45A")
+    for x in range(w):
+        a = round(150 * (1 - x / w) ** 1.3) + 20
+        for y in range(h):
+            edge = y in (0, h - 1)
+            alpha = min(255, a + (90 if edge else 0)) if edge else a // 2
+            if not edge and (x + y) % 2 and x > w * 0.6:
+                continue
+            im.putpixel((x, y), (gold[0], gold[1], gold[2], alpha))
+    return doubled(im)
+
+
+def pq_bar(fill):
+    """A recessed bar (slice 6) or its gold-to-amber gem fill with a highlight row."""
+    w, h = 12, 7
+    im = Image.new("RGBA", (w, h), rgba(PQ_SHADOW))
+    d = ImageDraw.Draw(im)
+    if fill:
+        rows = ["#FFF2B0", "#FFD45A", "#FFC23A", "#F2A72C", "#D4861E"]
+        for y, c in enumerate(rows, start=1):
+            d.line([(1, y), (w - 2, y)], fill=rgba(c))
+    else:
+        d.rectangle([1, 1, w - 2, h - 2], fill=rgba("#141133"))
+        d.line([(1, h - 2), (w - 2, h - 2)], fill=rgba("#2B2766"))
+    for x, y in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        im.putpixel((x, y), (0, 0, 0, 0))
+    return doubled(im)
+
+
+def pq_battery():
+    return pq_art(["kkkkkkkkkkkk..", "kssssssssssk..", "ks........skk.", "ks........sksk",
+                   "ks........skk.", "kssssssssssk..", "kkkkkkkkkkkk.."])
+
+
+def TS(x, y, w, h, text, font, color="text", align="left", shadow=PQ_SHADOW, off=2, **kw):
+    """Text with a hard drop shadow `off` pixels down and right."""
+    return [T(x + off, y + off, w, h, text, font, shadow, align, **kw), T(x, y, w, h, text, font, color, align, **kw)]
+
+
+def pq_backdrop():
+    out = []
+    for (y0, c), (y1, _) in zip(PQ_SKY, PQ_SKY[1:] + [(360, "")]):
+        out.append(R(0, y0, 480, y1 - y0, c))
+    for i in range(1, len(PQ_SKY)):
+        out.append(I(0, PQ_SKY[i][0] - 2, 480, 4, f"dither{i}"))
+    out += [I(0, 40, 240, 220, "stars"), I(240, 48, 240, 220, "stars"),
+            I(352, 58, 44, 44, "moon"), I(0, 264, 480, 96, "mountains")]
+    return out
+
+
+def pq_window_at(x, y, w, h, image="window"):
+    return [R(x + 4, y + 4, w, h, PQ_SHADOW + "B0"), I(x, y, w, h, image, slice=[12, 12, 12, 12]),
+            {"type": "gradient", "x": x + 8, "y": y + 8, "w": w - 16, "h": min(40, h - 16),
+             "top": "#FFFFFF14", "bottom": "#FFFFFF00"}]
+
+
+def pq_plate_at(x, y, w, text, font="plate", h=24):
+    return [I(x, y, w, h, "plate", slice=[8, 8, 8, 8]),
+            T(x + 10, y, w - 20, h, text, font, "plate_text", "center")]
+
+
+def pq_row(w, focused, h=34):
+    """One list row: shadowed label, detail, pixel marks; focused rows get the gold bar and cursor."""
+    out = []
+    if focused:
+        out += [I(4, 0, w - 8, h, "focus", slice=[6, 4, 6, 4]),
+                I(8, (h - 18) // 2, 12, 18, "cursor", **{"if": "!row_art & !numbered"})]
+    fg = "accent" if focused else "text"
+    a = h - 8
+    out.append({"type": "group", "if": "row_art", "elements": [
+        R(5, 3, a + 2, a + 2, PQ_SHADOW, **{"if": "!numbered"}),
+        {"type": "art", "x": 6, "y": 4, "size": a, "source": "row"},
+        when("!has_detail", T(a + 16, 0, w - a - 56, h, "{label}", "menu", fg)),
+        when("has_detail", T(a + 16, 1, w - a - 56, 18, "{label}", "title2", fg)),
+        when("has_detail", T(a + 16, 17, w - a - 56, 16, "{detail}", "small", "muted")),
+    ]})
+    plain = []
+    # The detail column fits the row: full-width lists keep 170 px for it, narrower ones less,
+    # Home's menu 56 px (Y2Reborn #196: a fixed 170 left the label 18 px, drawn as "...").
+    dw = 170 if w >= 400 else 96 if w >= 320 else 56
+    for cond, lw in (("has_detail", w - 60 - dw), ("!has_detail", w - 70)):
+        plain.append(when(f"{cond} & !disabled", T(28, 0, lw, h, "{label}", "menu", fg)))
+        plain.append(when(f"{cond} & disabled", T(28, 0, lw, h, "{label}", "menu", "dim")))
+    plain = [e for c in plain for e in ([dict(c, x=c["x"] + 2, y=2, color=PQ_SHADOW)] if c["color"] != "dim" else []) + [c]]
+    plain += [
+        T(w - 44 - dw, 0, dw, h, "{detail}", "body", "muted", "right"),
+        T(w - 134, 0, 90, h, "ON", "small", "success", "right", **{"if": "toggle & on & !has_detail"}),
+        T(w - 134, 0, 90, h, "OFF", "small", "dim", "right", **{"if": "toggle & !on & !has_detail"}),
+    ]
+    out.append({"type": "group", "if": "!row_art", "elements": plain})
+    out += [
+        I(w - 32, (h - 10) // 2, 12, 10, "i_check", tint="accent", **{"if": "checked"}),
+        I(w - 26, (h - 10) // 2, 6, 10, "i_chev", tint="accent" if focused else "dim", **{"if": "chevron & !checked"}),
+        I(w - 30, (h - 14) // 2, 8, 14, "i_speaker", tint="accent", **{"if": "current"}),
+    ]
+    return out
+
+
+def pq_list_screen(st, x=12, y=46, w=456, h=304):
+    rows = (h - 20) // st.row_h
+    status_rows = (h - 20 - 36) // st.row_h
+    lst = lambda r, cond: {"type": "list", "x": x + 8, "y": y + 10, "w": w - 16, "rows": r, "row_height": st.row_h,
+                           "row": [P("row440")], "focused": [P("row440_focused")], "if": cond,
+                           "scrollbar": {"x": w - 24, "w": 4, "track": "#2B2766", "thumb": "accent"}}
+    return [P("backdrop"), *pq_window_at(x, y, w, h), P("titlebar"), P("title"),
+            lst(rows, "!has_status & !empty"), lst(status_rows, "has_status & !empty"),
+            R(x + 12, y + h - 44, w - 24, 2, "#8C84D8", **{"if": "has_status"}),
+            T(x + 16, y + h - 40, w - 32, 34, "{status}", "small", "muted", lines=2, line_height=16, **{"if": "has_status"}),
+            *TS(x + 20, 120, w - 40, 32, "{empty_title}", "big", "text", "center", **{"if": "empty"}),
+            T(x + 30, 160, w - 60, 60, "{empty_body}", "body", "muted", "center", lines=3, line_height=20, **{"if": "empty"}),
+            *[dict(e, **{"if": "empty & has_action"}) for e in pq_plate_at(150, 250, 180, "{empty_action}", h=30)]]
+
+
+def pq_page_screen(st):
+    x, y, w, h = 12, 46, 456, 304
+    def rows_from(top):
+        return max(1, (y + h - 10 - top) // st.row_h)
+    lst = lambda top, cond: {"type": "list", "x": x + 8, "y": top, "w": w - 16, "rows": rows_from(top),
+                             "row_height": st.row_h, "row": [P("row440")], "focused": [P("row440_focused")], "if": cond}
+    return [P("backdrop"), *pq_window_at(x, y, w, h), P("titlebar"), P("title"),
+            *TS(x + 18, y + 12, w - 36, 28, "{page_title}", "big"),
+            T(x + 18, y + 44, w - 36, 0, "{page_body}", "body", "muted", lines=3, line_height=19, **{"if": "has_body"}),
+            {"type": "list", "x": x + 18, "y": y + 104, "w": w - 36, "rows": 4, "row_height": 24, "source": "facts",
+             "row": [R(0, 0, w - 36, 2, "#2B2766", **{"if": "!first"}),
+                     T(0, 0, 180, 24, "{label}", "small", "muted"),
+                     T(180, 0, w - 216, 24, "{detail}", "small", "text", "right")]},
+            lst(y + 206, "has_facts"), lst(y + 106, "!has_facts & has_body"), lst(y + 48, "!has_facts & !has_body"),
+            R(x + 12, y + h - 44, w - 24, 2, "#8C84D8", **{"if": "has_status"}),
+            T(x + 16, y + h - 40, w - 32, 34, "{status}", "small", "muted", lines=2, line_height=16, **{"if": "has_status"})]
+
+
+def pixel_quest():
+    s = Skin("pixel-quest", "Pixel Quest",
+             "A pixel-art adventure at dusk: bevelled windows with gold gems, name plates and a gem cursor.")
+    s.palette = {"bg": "#0B0A1A", "text": "#FFFFFF", "muted": "#C9C3E6", "dim": "#9089B8", "accent": "#FFD45A",
+                 "glass": "#FFFFFF", "scrim": "#05040F", "sheet": "#15133A", "track": "#2A2758",
+                 "danger": "#FF6E8A", "success": "#6EE7A0", "warning": "#FFD45A"}
+    s.colors = {"bar_text": "#FFFFFF", "panel": "#15133A", "accent_text": PQ_INK, "ink": PQ_SHADOW,
+                "plate_text": PQ_INK}
+    s.fonts = {"menu": ("PixelifySans-Medium", 19, None), "title2": ("PixelifySans-SemiBold", 16, None),
+               "plate": ("PixelifySans-SemiBold", 15, None), "big": ("PixelifySans-Bold", 22, None),
+               "body": ("PixelifySans-Regular", 16, None), "small": ("PixelifySans-Medium", 13, None),
+               "clock": ("PixelifySans-Bold", 34, "ascii")}
+    s.images = {
+        "window": pq_window(), "window_solid": pq_window(alpha="FF"), "plate": pq_plate(),
+        "stars": pq_stars(), "moon": pq_moon(), "mountains": pq_mountains(),
+        "cursor": pq_cursor(), "focus": pq_focus(), "track": pq_bar(False), "fill": pq_bar(True),
+        "battery": pq_battery(),
+        "battery_fill": vgrad(4, 10, [(0, "#FFF2B0"), (1, "#FFC23A")]),
+        "battery_low": vgrad(4, 10, [(0, "#FF9AAA"), (1, "#D7264B")]),
+        **{f"i_{k}": pq_icon(k) for k in ("note", "person", "disc", "star", "chev", "check", "heart", "speaker")},
+    }
+    for i in range(1, len(PQ_SKY)):
+        s.images[f"dither{i}"] = pq_dither(PQ_SKY[i - 1][1], PQ_SKY[i][1])
+    s.images["prompt"] = sheet_frames([pq_art(["wwwww", ".www.", "..w..", "....."], {"w": "#FFD45A"}),
+                                       pq_art([".....", "wwwww", ".www.", "..w.."], {"w": "#FFD45A"})])
+    pixel_icons(s)
+    st = Style(row_h=34, top=46)
+    bar = lambda x, y, w, h, value: {"type": "bar", "x": x, "y": y, "w": w, "h": h, "value": value,
+                                     "track_image": "track", "fill_image": "fill", "slice": [6, 6, 6, 6]}
+    s.parts["backdrop"] = pq_backdrop()
+    s.parts["titlebar"] = [
+        {"type": "gradient", "x": 0, "y": 0, "w": 480, "h": 36, "top": "#221E58", "bottom": "#0E0C26"},
+        R(0, 36, 480, 2, "#8C84D8"), R(0, 38, 480, 2, PQ_SHADOW),
+        *TS(12, 0, 84, 36, "{clock}", "title2", "text", **{"if": "has_clock"}),
+        *battery_part(442, 11),
+    ]
+    s.parts["title"] = pq_plate_at(140, 6, 200, "{screen}")
+    s.parts["title"][1]["case"] = "upper"
+    for w in (440, 340):
+        s.parts[f"row{w}"] = pq_row(w, False)
+        s.parts[f"row{w}_focused"] = pq_row(w, True)
+    s.parts["row248"] = pq_row(248, False)
+    s.parts["row248_focused"] = pq_row(248, True)
+    icon = lambda x, y, name, tint="muted": I(x, y, 14, 14, f"i_{name}", tint=tint)
+    np = [P("backdrop"), P("titlebar"), *pq_plate_at(140, 6, 200, "NOW PLAYING"),
+          *pq_window_at(12, 48, 184, 184),
+          R(23, 59, 162, 162, PQ_SHADOW),
+          {"type": "art", "x": 24, "y": 60, "size": 160},
+          I(83, 113, 28, 28, "i_note", tint="dim", **{"if": "!has_art"}),
+          *pq_window_at(206, 48, 262, 184),
+          *[dict(e, **{"if": "!live"}) for e in pq_plate_at(218, 38, 150, "TRACK {queue_index}/{queue_length}", h=22)],
+          *[dict(e, **{"if": "live"}) for e in pq_plate_at(218, 38, 150, "ON AIR", h=22)],
+          *TS(222, 66, 232, 52, "{title}", "big", lines=2, line_height=25),
+          icon(222, 126, "person"), T(244, 122, 210, 22, "{artist}", "body", "muted"),
+          icon(222, 150, "disc", "dim"), T(244, 146, 210, 22, "{album}", "body", "dim"),
+          icon(222, 174, "star", "accent"), T(244, 170, 186, 22, "{quality}", "small", "accent"),
+          I(434, 174, 14, 12, "i_heart", tint="danger", **{"if": "favorite"}),
+          {"type": "icon", "if": "shuffle", "x": 222, "y": 202, "size": 16, "icon": "shuffle", "color": "muted"},
+          {"type": "icon", "if": "repeat", "x": 244, "y": 202, "size": 16, "icon": "repeat_mode", "color": "muted"},
+          T(270, 200, 186, 20, "{station}", "small", "dim", "right", **{"if": "live"}),
+          *pq_window_at(12, 246, 456, 104),
+          *pq_plate_at(24, 236, 172, "{artist}", h=22),
+          I(26, 268, 14, 14, "i_note", tint="accent"),
+          *TS(46, 264, 404, 24, "{title}", "body", **{"if": "playing"}),
+          *TS(46, 264, 404, 24, "Paused · press Play to continue", "body", "muted", **{"if": "paused"}),
+          *TS(46, 264, 404, 24, "Choose a song from the menu", "body", "muted", **{"if": "!has_track"}),
+          T(28, 292, 50, 18, "TIME", "small", "accent"),
+          bar(76, 293, 278, 14, "progress"),
+          T(360, 290, 94, 20, "{elapsed}/{duration}", "small", "text", "right"),
+          T(28, 318, 404, 22, "{output}", "small", "muted"),
+          # A small gold prompt triangle: the dialogue goes on. It bobs (Y2Reborn #141).
+          I(444, 332, 10, 8, "prompt", frames=2, fps=3, **{"if": "playing"})]
+    home = [P("backdrop"), *pq_window_at(12, 48, 264, 302),
+            {"type": "list", "x": 20, "y": 58, "w": 248, "rows": 8, "row_height": 34,
+             "row": [P("row248")], "focused": [P("row248_focused")]},
+            *pq_window_at(286, 48, 182, 190),
+            R(321, 61, 114, 114, PQ_SHADOW, **{"if": "has_art"}),
+            {"type": "art", "if": "has_art", "x": 322, "y": 62, "size": 112},
+            I(363, 104, 28, 28, "i_note", tint="dim", **{"if": "!has_art"}),
+            *TS(296, 184, 162, 20, "{title}", "small", "text", "center", **{"if": "has_track"}),
+            T(296, 206, 162, 20, "{artist}", "small", "muted", "center", **{"if": "has_track"}),
+            T(296, 194, 162, 20, "NO SONG YET", "small", "dim", "center", **{"if": "!has_track"}),
+            *pq_window_at(286, 248, 182, 102),
+            *TS(296, 258, 162, 40, "{clock}", "clock", "accent", "center", **{"if": "has_clock"}),
+            T(296, 300, 162, 18, "{date}", "small", "muted", "center", **{"if": "has_clock"}),
+            bar(304, 326, 108, 12, "battery"), T(414, 322, 46, 20, "{battery}%", "small", "text", "right"),
+            P("titlebar"), *pq_plate_at(140, 6, 200, "PIXEL QUEST")]
+    s.screens["now_playing"] = np
+    s.screens["home"] = home
+    s.screens["list"] = pq_list_screen(st)
+    s.screens["page"] = pq_page_screen(st)
+    s.screens["sheet"] = [R(0, 0, 480, 360, "#05040FB8"), *pq_window_at(60, 44, 360, 272, "window_solid"),
+                          *pq_plate_at(120, 34, 240, "{sheet_title}", h=26),
+                          T(80, 66, 320, 40, "{sheet_body}", "body", "muted", "center", lines=2, line_height=19),
+                          {"type": "list", "x": 70, "y": 110, "w": 340, "rows": 5, "row_height": 34, "source": "sheet",
+                           "row": [P("row340")], "focused": [P("row340_focused")]}]
+    s.screens["dialog"] = [dict(e) for e in s.screens["sheet"]]
+    s.screens["dialog"][4:6] = [I(120, 34, 240, 26, "plate", slice=[8, 8, 8, 8], **{"if": "!danger"}),
+                                I(120, 34, 240, 26, "plate", slice=[8, 8, 8, 8], tint="danger", **{"if": "danger"}),
+                                T(130, 34, 220, 26, "{sheet_title}", "plate", "plate_text", "center")]
+    s.screens["toast"] = [*pq_window_at(60, 282, 360, 64, "window_solid"),
+                          T(76, 288, 328, 52, "{message}", "title2", "text", "center", lines=2, line_height=20, **{"if": "!error"}),
+                          T(76, 288, 328, 52, "{message}", "title2", "danger", "center", lines=2, line_height=20, **{"if": "error"})]
+    s.screens["volume"] = [*pq_window_at(40, 286, 400, 58, "window_solid"),
+                           I(58, 306, 8, 14, "i_speaker", tint="accent"),
+                           T(74, 286, 70, 58, "VOLUME", "small", "accent"),
+                           bar(146, 307, 236, 16, "volume"),
+                           T(384, 286, 40, 58, "{volume}", "small", "text", "right")]
+    s.screens["keyboard"] = [{"type": "native", "part": "screen", "recolor": False}, P("titlebar"),
+                             *pq_plate_at(140, 6, 200, "{sheet_title}")]
+    prune(s)
+    return s
+
+
+# ------------------------------------------------------------------ Gilded Grove
+# A premium storybook fantasy adventure: a painted forest glade (vignette, light shafts,
+# fireflies) behind gold-framed panels with metallic gradients, corner flourishes and emerald
+# gems; a laurel crest in the title bar, a glowing medallion around the cover, an emerald meter
+# with a gloss and Noto Serif Display headings. Drawn here; no game's symbols.
+
+GOLD, GOLD_LIGHT, GOLD_DARK, PARCHMENT, FOREST = "#E3B54A", "#FFE9A8", "#7A5A1C", "#F4E9C8", "#0E1F1A"
+EMERALD, EMERALD_LIGHT = "#1F9E6A", "#7CF0B8"
+
+
+def ss(w, h, k=4):
+    """A supersampled canvas: draw at k x and `down` it for smooth edges."""
+    return Image.new("RGBA", (w * k, h * k), (0, 0, 0, 0)), k
+
+
+def down(im, w, h):
+    return im.resize((w, h), Image.Resampling.LANCZOS)
+
+
+def gg_glade():
+    """240 x 180 (shown stretched): a radial glade, soft light shafts from the upper left and a
+    dark canopy in the top corners."""
+    w, h = 240, 180
+    im = Image.new("RGBA", (w, h))
+    px = im.load()
+    centre, edge = rgba("#1E4636"), rgba("#040C09")
+    for y in range(h):
+        for x in range(w):
+            d = min(1.0, math.hypot((x - w * 0.5) / (w * 0.66), (y - h * 0.46) / (h * 0.72)))
+            c = mix(centre, edge, d ** 1.45)
+            # Light shafts: bands along a diagonal, brighter near the top.
+            u = (x * 0.8 + y * 0.6)
+            shaft = max(0.0, math.sin(u / 9.0) ** 8) * max(0.0, 1 - y / h) * 0.22
+            c = mix(c, rgba("#F6E7B0"), shaft)
+            corner = max(0.0, 1 - math.hypot(x / (w * 0.35), y / (h * 0.42))) + \
+                max(0.0, 1 - math.hypot((w - x) / (w * 0.32), y / (h * 0.40)))
+            c = mix(c, rgba("#020604"), min(0.75, corner * 0.9))
+            px[x, y] = c
+    return im
+
+
+def gg_mote(size=24):
+    return glow(size, "#FFE9A8", 1.2)
+
+
+def gg_frame(fill="#0A1813", alpha="E8"):
+    """A 64 x 64 ornate panel for nine-slicing (slice 22): a bronze outer line, a metallic gold
+    band, a thin inner gold line, curled corner flourishes with an emerald gem, dark glass."""
+    n, k = 64, 4
+    big = Image.new("RGBA", (n * k, n * k), (0, 0, 0, 0))
+    d = ImageDraw.Draw(big)
+    S = lambda v: round(v * k)
+    d.rounded_rectangle([S(3), S(3), S(n - 3), S(n - 3)], S(3), fill=rgba(fill + alpha))
+    # Metallic band: light at the top, dark at the bottom.
+    band = vgrad(n * k, n * k, [(0, GOLD_LIGHT), (0.45, GOLD), (1, GOLD_DARK)])
+    mask = Image.new("L", (n * k, n * k), 0)
+    md = ImageDraw.Draw(mask)
+    md.rounded_rectangle([S(2), S(2), S(n - 2), S(n - 2)], S(4), outline=255, width=S(3))
+    big.paste(band, (0, 0), mask)
+    d.rounded_rectangle([S(1), S(1), S(n - 1), S(n - 1)], S(5), outline=rgba("#3A2A0C"), width=S(1))
+    d.rounded_rectangle([S(7), S(7), S(n - 7), S(n - 7)], S(2), outline=rgba(GOLD + "C0"), width=S(0.8))
+    for cx, cy, sx, sy in ((10, 10, 1, 1), (n - 10, 10, -1, 1), (10, n - 10, 1, -1), (n - 10, n - 10, -1, -1)):
+        # A stem along each edge ending in a leaf.
+        for along in ("x", "y"):
+            if along == "x":
+                d.line([(S(cx), S(cy)), (S(cx + sx * 10), S(cy))], fill=rgba(GOLD), width=S(0.8))
+                lx, ly = cx + sx * 12, cy
+                leaf = [(lx - sx * 3, ly), (lx, ly - 1.6), (lx + sx * 3, ly), (lx, ly + 1.6)]
+            else:
+                d.line([(S(cx), S(cy)), (S(cx), S(cy + sy * 10))], fill=rgba(GOLD), width=S(0.8))
+                lx, ly = cx, cy + sy * 12
+                leaf = [(lx, ly - sy * 3), (lx - 1.6, ly), (lx, ly + sy * 3), (lx + 1.6, ly)]
+            d.polygon([(S(x), S(y)) for x, y in leaf], fill=rgba(GOLD_LIGHT))
+        d.ellipse([S(cx - 3.2), S(cy - 3.2), S(cx + 3.2), S(cy + 3.2)], fill=rgba("#3A2A0C"))
+        d.ellipse([S(cx - 2.6), S(cy - 2.6), S(cx + 2.6), S(cy + 2.6)], fill=rgba(EMERALD))
+        d.ellipse([S(cx - 1.6), S(cy - 2.0), S(cx + 0.2), S(cy - 0.4)], fill=rgba(EMERALD_LIGHT))
+    return down(big, n, n)
+
+
+def gg_banner():
+    """The focused row: a warm glow fading to both ends, gold edge rules, 48 x 28 (slice 12)."""
+    w, h = 96, 28
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    px = im.load()
+    g, l = rgba(GOLD), rgba(GOLD_LIGHT)
+    for x in range(w):
+        fade = min(1.0, min(x, w - 1 - x) / 14)
+        for y in range(h):
+            core = 1 - abs(y - h / 2) / (h / 2)
+            a = round((40 + 50 * core) * fade)
+            c = g
+            if y in (1, h - 2):
+                a, c = round(230 * fade), l if y == 1 else g
+            px[x, y] = (c[0], c[1], c[2], a)
+    return im
+
+
+def gg_rule(w=440, crest=True):
+    """A gold rule fading to both ends with a laurel crest and a four-point star in the middle."""
+    h = 22
+    big, k = ss(w, h)
+    d = ImageDraw.Draw(big)
+    g = rgba(GOLD)
+    for x in range(w * k):
+        t = abs(x / (w * k) - 0.5) * 2
+        a = round(255 * max(0.0, 1 - t) ** 0.6)
+        for y in range(round(10.4 * k), round(11.6 * k)):
+            big.putpixel((x, y), (g[0], g[1], g[2], a))
+    if crest:
+        m = w * k // 2
+        S = lambda v: round(v * k)
+        d.rectangle([m - S(40), S(6), m + S(40), S(16)], fill=(0, 0, 0, 0))
+        for side in (-1, 1):
+            for i in range(5):
+                cx = m + side * S(10 + i * 6)
+                cy = S(11 - (i * 0.6))
+                d.ellipse([cx - S(3.2), cy - S(1.6), cx + S(3.2), cy + S(1.6)], fill=rgba(GOLD))
+            d.line([(m + side * S(8), S(12)), (m + side * S(38), S(9))], fill=rgba(GOLD_DARK), width=S(1))
+        star = [(0, -9), (2, -2), (9, 0), (2, 2), (0, 9), (-2, 2), (-9, 0), (-2, -2)]
+        d.polygon([(m + S(x), S(11) + S(y)) for x, y in star], fill=rgba(GOLD_LIGHT))
+        d.ellipse([m - S(2), S(9), m + S(2), S(13)], fill=rgba(EMERALD))
+    return down(big, w, h)
+
+
+def gg_flourish(w=200):
+    """A small divider: thin rule with a gem in a lozenge."""
+    h = 14
+    big, k = ss(w, h)
+    d = ImageDraw.Draw(big)
+    S = lambda v: round(v * k)
+    g = rgba(GOLD)
+    for x in range(w * k):
+        t = abs(x / (w * k) - 0.5) * 2
+        a = round(220 * max(0.0, 1 - t) ** 0.8)
+        for y in range(S(6.6), S(7.4)):
+            big.putpixel((x, y), (g[0], g[1], g[2], a))
+    m = w * k // 2
+    d.polygon([(m, S(1)), (m + S(7), S(7)), (m, S(13)), (m - S(7), S(7))], fill=rgba(GOLD))
+    d.polygon([(m, S(3.4)), (m + S(3.6), S(7)), (m, S(10.6)), (m - S(3.6), S(7))], fill=rgba(EMERALD))
+    return down(big, w, h)
+
+
+def gg_medallion():
+    """A 48 x 48 frame for the cover (slice 16): a double gold ring with gems at the corners and a
+    clear middle."""
+    n = 48
+    big, k = ss(n, n)
+    d = ImageDraw.Draw(big)
+    S = lambda v: round(v * k)
+    band = vgrad(n * k, n * k, [(0, GOLD_LIGHT), (0.5, GOLD), (1, GOLD_DARK)])
+    mask = Image.new("L", (n * k, n * k), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([S(1), S(1), S(n - 1), S(n - 1)], S(7), outline=255, width=S(4))
+    big.paste(band, (0, 0), mask)
+    d.rounded_rectangle([S(0.5), S(0.5), S(n - 0.5), S(n - 0.5)], S(8), outline=rgba("#3A2A0C"), width=S(1))
+    d.rounded_rectangle([S(5), S(5), S(n - 5), S(n - 5)], S(4), outline=rgba("#3A2A0C"), width=S(1))
+    for cx, cy in ((6, 6), (n - 6, 6), (6, n - 6), (n - 6, n - 6)):
+        d.polygon([(S(cx), S(cy - 4)), (S(cx + 4), S(cy)), (S(cx), S(cy + 4)), (S(cx - 4), S(cy))], fill=rgba(GOLD_LIGHT))
+        d.polygon([(S(cx), S(cy - 2.4)), (S(cx + 2.4), S(cy)), (S(cx), S(cy + 2.4)), (S(cx - 2.4), S(cy))], fill=rgba(EMERALD))
+    return down(big, n, n)
+
+
+def gg_meter(fill):
+    """The meter (slice 10 x 7): a recessed tube with a gold rim, or its emerald liquid with a gloss."""
+    w, h = 28, 16
+    big, k = ss(w, h)
+    d = ImageDraw.Draw(big)
+    S = lambda v: round(v * k)
+    if fill:
+        liquid = vgrad(w * k, h * k, [(0, EMERALD_LIGHT), (0.45, "#2FC27F"), (1, "#0C5C3A")])
+        mask = Image.new("L", (w * k, h * k), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([S(2), S(2.5), S(w - 2), S(h - 2.5)], S(5), fill=255)
+        big.paste(liquid, (0, 0), mask)
+        d.rounded_rectangle([S(5), S(4), S(w - 5), S(6.4)], S(1.2), fill=(255, 255, 255, 120))
+    else:
+        d.rounded_rectangle([S(0.5), S(1), S(w - 0.5), S(h - 1)], S(7), fill=rgba("#3A2A0C"))
+        band = vgrad(w * k, h * k, [(0, GOLD_LIGHT), (0.5, GOLD), (1, GOLD_DARK)])
+        mask = Image.new("L", (w * k, h * k), 0)
+        ImageDraw.Draw(mask).rounded_rectangle([S(1), S(1.5), S(w - 1), S(h - 1.5)], S(6.5), outline=255, width=S(1.2))
+        big.paste(band, (0, 0), mask)
+        d.rounded_rectangle([S(2.2), S(2.7), S(w - 2.2), S(h - 2.7)], S(5), fill=rgba("#061410"))
+    return down(big, w, h)
+
+
+def gg_gem():
+    n = 16
+    big, k = ss(n, n)
+    d = ImageDraw.Draw(big)
+    S = lambda v: round(v * k)
+    d.polygon([(S(8), S(0.5)), (S(15.5), S(8)), (S(8), S(15.5)), (S(0.5), S(8))], fill=rgba(GOLD))
+    d.polygon([(S(8), S(3)), (S(13), S(8)), (S(8), S(13)), (S(3), S(8))], fill=rgba(EMERALD))
+    d.polygon([(S(8), S(3)), (S(10.5), S(5.5)), (S(8), S(8)), (S(5.5), S(5.5))], fill=rgba(EMERALD_LIGHT))
+    return down(big, n, n)
+
+
+def GS(x, y, w, h, text, font, color="text", align="left", **kw):
+    return TS(x, y, w, h, text, font, color, align, shadow="#020604C0", off=1, **kw)
+
+
+def gg_panel_at(x, y, w, h, image="frame"):
+    return [I(x - 4, y + 2, w + 8, h + 6, "shadow", slice=[20, 20, 20, 20]),
+            I(x, y, w, h, image, slice=[22, 22, 22, 22])]
+
+
+def gg_row(w, focused, h=36):
+    out = []
+    if focused:
+        out += [I(2, 1, w - 4, h - 2, "banner", slice=[16, 6, 16, 6]),
+                I(8, (h - 12) // 2, 12, 12, "gem", **{"if": "!row_art & !numbered"})]
+    fg = "focus" if focused else "text"
+    a = h - 8
+    out.append({"type": "group", "if": "row_art", "elements": [
+        R(5, 3, a + 2, a + 2, GOLD_DARK, radius=3, **{"if": "!numbered"}),
+        {"type": "art", "x": 6, "y": 4, "size": a, "radius": 3, "source": "row"},
+        when("!has_detail", T(a + 16, 0, w - a - 56, h, "{label}", "menu", fg)),
+        when("has_detail", T(a + 16, -1, w - a - 56, 20, "{label}", "row_title", fg)),
+        when("has_detail", T(a + 16, 19, w - a - 56, 15, "{detail}", "small", "muted")),
+    ]})
+    plain = []
+    # The detail column fits the row: full-width lists keep 170 px for it, narrower ones less,
+    # Home's menu 56 px (Y2Reborn #196: a fixed 170 left the label 18 px, drawn as "...").
+    dw = 170 if w >= 400 else 96 if w >= 320 else 56
+    for cond, lw in (("has_detail", w - 60 - dw), ("!has_detail", w - 70)):
+        plain += GS(26, 0, lw, h, "{label}", "menu", fg, **{"if": f"{cond} & !disabled"})
+        plain.append(T(26, 0, lw, h, "{label}", "menu", "dim", **{"if": f"{cond} & disabled"}))
+    plain += [
+        T(w - 44 - dw, 0, dw, h, "{detail}", "detail", "gold" if focused else "muted", "right"),
+        T(w - 134, 0, 90, h, "On", "detail", "gold", "right", **{"if": "toggle & on & !has_detail"}),
+        T(w - 134, 0, 90, h, "Off", "detail", "dim", "right", **{"if": "toggle & !on & !has_detail"}),
+    ]
+    out.append({"type": "group", "if": "!row_art", "elements": plain})
+    out += [
+        {"type": "icon", "if": "checked", "x": w - 32, "y": (h - 18) // 2, "size": 18, "icon": "check", "color": "gold"},
+        {"type": "icon", "if": "chevron & !checked", "x": w - 26, "y": (h - 12) // 2, "size": 12, "icon": "chevron", "color": "gold" if focused else "dim"},
+        {"type": "icon", "if": "current", "x": w - 30, "y": (h - 16) // 2, "size": 16, "icon": "speaker", "color": "gold"},
+    ]
+    return out
+
+
+def gg_backdrop():
+    motes = [(52, 92, 18, "B0"), (120, 300, 12, "90"), (210, 70, 10, "A0"), (300, 250, 16, "80"),
+             (410, 110, 20, "B0"), (440, 290, 12, "70"), (30, 230, 10, "80"), (350, 190, 8, "A0"),
+             (170, 200, 8, "60"), (260, 330, 10, "70")]
+    return [I(0, 0, 480, 360, "glade")] + [I(x, y, size, size, "mote", tint=f"#FFFFFF{alpha}")
+                                             for x, y, size, alpha in motes]
+
+
+def gg_list_screen(st, x=12, y=48, w=456, h=302):
+    rows = (h - 24) // st.row_h
+    status_rows = (h - 24 - 36) // st.row_h
+    lst = lambda r, cond: {"type": "list", "x": x + 10, "y": y + 12, "w": w - 20, "rows": r, "row_height": st.row_h,
+                           "row": [P("row436")], "focused": [P("row436_focused")], "if": cond,
+                           "scrollbar": {"x": w - 30, "w": 3, "track": "#1E3A2E", "thumb": "gold"}}
+    return [P("backdrop"), *gg_panel_at(x, y, w, h), P("titlebar"), P("title"),
+            lst(rows, "!has_status & !empty"), lst(status_rows, "has_status & !empty"),
+            I(x + 40, y + h - 46, w - 80, 14, "flourish", **{"if": "has_status"}),
+            T(x + 20, y + h - 34, w - 40, 30, "{status}", "small", "muted", "center", lines=2, line_height=15, **{"if": "has_status"}),
+            *GS(x + 20, 118, w - 40, 34, "{empty_title}", "big", "text", "center", **{"if": "empty"}),
+            I(140, 156, 200, 14, "flourish", **{"if": "empty"}),
+            T(x + 30, 176, w - 60, 60, "{empty_body}", "body", "muted", "center", lines=3, line_height=20, **{"if": "empty"}),
+            I(150, 250, 180, 34, "banner", slice=[16, 6, 16, 6], **{"if": "empty & has_action"}),
+            T(150, 250, 180, 34, "{empty_action}", "title2", "focus", "center", **{"if": "empty & has_action"})]
+
+
+def gg_page_screen(st):
+    x, y, w, h = 12, 48, 456, 302
+    def rows_from(top):
+        return max(1, (y + h - 12 - top) // st.row_h)
+    lst = lambda top, cond: {"type": "list", "x": x + 10, "y": top, "w": w - 20, "rows": rows_from(top),
+                             "row_height": st.row_h, "row": [P("row436")], "focused": [P("row436_focused")], "if": cond}
+    return [P("backdrop"), *gg_panel_at(x, y, w, h), P("titlebar"), P("title"),
+            *GS(x + 24, y + 16, w - 48, 30, "{page_title}", "big"),
+            I(x + 24, y + 46, 200, 14, "flourish"),
+            T(x + 24, y + 62, w - 48, 0, "{page_body}", "body", "muted", lines=3, line_height=19, **{"if": "has_body"}),
+            {"type": "list", "x": x + 24, "y": y + 118, "w": w - 48, "rows": 4, "row_height": 24, "source": "facts",
+             "row": [R(0, 0, w - 48, 1, "#E3B54A40", **{"if": "!first"}),
+                     T(0, 0, 180, 24, "{label}", "small", "muted"),
+                     T(180, 0, w - 228, 24, "{detail}", "small", "text", "right")]},
+            lst(y + 218, "has_facts"), lst(y + 120, "!has_facts & has_body"), lst(y + 64, "!has_facts & !has_body"),
+            I(x + 40, y + h - 46, w - 80, 14, "flourish", **{"if": "has_status"}),
+            T(x + 20, y + h - 34, w - 40, 30, "{status}", "small", "muted", "center", lines=2, line_height=15, **{"if": "has_status"})]
+
+
+def gilded_grove():
+    s = Skin("gilded-grove", "Gilded Grove",
+             "A storybook forest: gold-framed panels with emerald gems, a glowing medallion and serif type.")
+    s.palette = {"bg": FOREST, "text": PARCHMENT, "muted": "#D6C9A0", "dim": "#A89A74", "accent": GOLD,
+                 "glass": PARCHMENT, "scrim": "#000000", "sheet": "#0A1813", "track": "#23382F",
+                 "danger": "#FF8A78", "success": "#7CF0B8", "warning": "#F2C14E"}
+    s.colors = {"bar_text": PARCHMENT, "panel": "#0A1813", "accent_text": "#1A1206", "ink": "#06110D",
+                "gold": GOLD, "golddark": GOLD_DARK, "focus": "#FFF6DA"}
+    s.fonts = {"menu": ("NotoSerifDisplay-Regular", 19, None), "title2": ("NotoSerifDisplay-Medium", 17, None),
+               "row_title": ("NotoSerifDisplay-Medium", 15, None), "big": ("NotoSerifDisplay-Medium", 24, None),
+               "detail": ("NotoSerif-Regular", 15, None), "body": ("NotoSerif-Regular", 14, None),
+               "small": ("NotoSerif-Regular", 13, None), "clock": ("NotoSerifDisplay-Medium", 34, "ascii")}
+    shadow = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle([6, 6, 41, 41], 8, fill=(0, 0, 0, 150))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(5))
+    s.images = {
+        "glade": gg_glade(), "mote": gg_mote(), "frame": gg_frame(), "frame_solid": gg_frame(alpha="FF"),
+        "shadow": shadow, "banner": gg_banner(), "rule": gg_rule(440), "flourish": gg_flourish(200), "flourish_small": gg_flourish(100),
+        "medallion": gg_medallion(), "glow": glow(64, GOLD, 0.9), "gem": gg_gem(),
+        "track": gg_meter(False), "fill": gg_meter(True),
+        "battery": battery_pictures(GOLD),
+        "battery_fill": vgrad(4, 10, [(0, PARCHMENT), (1, "#CDBF95")]),
+        "battery_low": vgrad(4, 10, [(0, "#FF9A8A"), (1, "#C8382A")]),
+    }
+    st = Style(row_h=36, top=48)
+    meter = lambda x, y, w, h, value: {"type": "bar", "x": x, "y": y, "w": w, "h": h, "value": value,
+                                       "track_image": "track", "fill_image": "fill", "slice": [10, 7, 10, 7]}
+    s.parts["backdrop"] = gg_backdrop()
+    s.parts["titlebar"] = [
+        {"type": "gradient", "x": 0, "y": 0, "w": 480, "h": 38, "top": "#0F241CF0", "bottom": "#050E0BF0"},
+        I(20, 30, 440, 22, "rule"),
+        *GS(14, 0, 84, 34, "{clock}", "row_title", "gold", **{"if": "has_clock"}),
+        *battery_part(442, 10),
+    ]
+    s.parts["title"] = GS(130, 0, 220, 32, "{screen}", "row_title", "text", "center", case="upper", tracking=3)
+    for w in (436, 340):
+        s.parts[f"row{w}"] = gg_row(w, False)
+        s.parts[f"row{w}_focused"] = gg_row(w, True)
+    s.parts["row252"] = gg_row(252, False)
+    s.parts["row252_focused"] = gg_row(252, True)
+    # Fireflies that glow and fade while music plays (Y2Reborn #141).
+    s.images["firefly"] = sheet_frames([gg_mote().copy() for _ in range(6)])
+    fly = s.images["firefly"]
+    for i, a in enumerate((0.25, 0.5, 0.85, 1.0, 0.7, 0.4)):
+        cell = fly.crop((i * 24, 0, i * 24 + 24, 24))
+        cell.putalpha(cell.getchannel("A").point(lambda v, a=a: round(v * a)))
+        fly.paste(cell, (i * 24, 0))
+    np = [P("backdrop"), P("titlebar"),
+          *[I(x, y, 20, 20, "firefly", frames=6, fps=4, **{"if": "playing"})
+            for x, y in ((448, 56), (206, 230), (440, 238))],
+          *GS(130, 0, 220, 32, "NOW PLAYING", "row_title", "text", "center", tracking=3),
+          I(-8, 26, 236, 236, "glow"),
+          {"type": "art", "x": 24, "y": 58, "size": 172, "radius": 6},
+          {"type": "icon", "if": "!has_art", "x": 78, "y": 112, "size": 64, "icon": "note", "color": "dim"},
+          I(14, 48, 192, 192, "medallion", slice=[16, 16, 16, 16]),
+          *GS(222, 56, 246, 60, "{title}", "big", lines=2, line_height=29),
+          I(222, 120, 200, 14, "flourish"),
+          T(222, 138, 246, 22, "{artist}", "detail", "muted"),
+          T(222, 160, 246, 22, "{album}", "detail", "dim"),
+          T(222, 184, 220, 20, "{quality}", "small", "gold"),
+          {"type": "icon", "if": "favorite", "x": 448, "y": 186, "size": 16, "icon": "heart", "color": "danger"},
+          T(222, 206, 200, 20, "Song {queue_index} of {queue_length}", "small", "dim", **{"if": "!live"}),
+          T(222, 206, 200, 20, "On Air · {station}", "small", "gold", **{"if": "live"}),
+          {"type": "icon", "if": "shuffle", "x": 400, "y": 208, "size": 16, "icon": "shuffle", "color": "gold"},
+          {"type": "icon", "if": "repeat", "x": 422, "y": 208, "size": 16, "icon": "repeat_mode", "color": "gold"},
+          {"type": "icon", "x": 446, "y": 206, "size": 20, "icon": "play_pause", "color": "gold"},
+          *gg_panel_at(12, 254, 456, 96),
+          meter(34, 274, 412, 16, "progress"),
+          *GS(34, 294, 120, 20, "{elapsed}", "small", "text"),
+          *GS(326, 294, 120, 20, "{remaining}", "small", "text", "right"),
+          I(190, 298, 100, 14, "flourish_small"),
+          T(34, 318, 412, 22, "{output}", "small", "muted", "center")]
+    home = [P("backdrop"), *gg_panel_at(12, 48, 272, 302),
+            {"type": "list", "x": 22, "y": 60, "w": 252, "rows": 7, "row_height": 36,
+             "row": [P("row252")], "focused": [P("row252_focused")]},
+            *gg_panel_at(294, 48, 174, 194),
+            I(318, 56, 126, 126, "glow", **{"if": "has_art"}),
+            {"type": "art", "if": "has_art", "x": 328, "y": 66, "size": 106, "radius": 5},
+            I(320, 58, 122, 122, "medallion", slice=[16, 16, 16, 16], **{"if": "has_art"}),
+            {"type": "icon", "if": "!has_art", "x": 349, "y": 88, "size": 64, "icon": "note", "color": "dim"},
+            *GS(304, 188, 154, 22, "{title}", "small", "text", "center", **{"if": "has_track"}),
+            T(304, 208, 154, 20, "{artist}", "small", "muted", "center", **{"if": "has_track"}),
+            T(304, 198, 154, 22, "Nothing playing", "small", "dim", "center", **{"if": "!has_track"}),
+            *gg_panel_at(294, 252, 174, 98),
+            *GS(304, 262, 154, 40, "{clock}", "clock", "gold", "center", **{"if": "has_clock"}),
+            I(331, 304, 100, 14, "flourish_small"),
+            T(304, 320, 154, 20, "{date}", "small", "muted", "center", **{"if": "has_clock"}),
+            P("titlebar"), *GS(130, 0, 220, 32, "GILDED GROVE", "row_title", "text", "center", tracking=3)]
+    s.screens["now_playing"] = np
+    s.screens["home"] = home
+    s.screens["list"] = gg_list_screen(st)
+    s.screens["page"] = gg_page_screen(st)
+    sheet = [R(0, 0, 480, 360, "#000000A8"), *gg_panel_at(60, 40, 360, 280, "frame_solid"),
+             *GS(80, 54, 320, 30, "{sheet_title}", "big", "text", "center", **{"if": "!danger"}),
+             *GS(80, 54, 320, 30, "{sheet_title}", "big", "danger", "center", **{"if": "danger"}),
+             I(140, 86, 200, 14, "flourish"),
+             T(80, 100, 320, 38, "{sheet_body}", "body", "muted", "center", lines=2, line_height=19),
+             {"type": "list", "x": 70, "y": 138, "w": 340, "rows": 4, "row_height": 36, "source": "sheet",
+              "row": [P("row340")], "focused": [P("row340_focused")]}]
+    s.screens["sheet"] = sheet
+    s.screens["toast"] = [*gg_panel_at(60, 282, 360, 64, "frame_solid"),
+                          T(80, 288, 320, 52, "{message}", "title2", "text", "center", lines=2, line_height=21, **{"if": "!error"}),
+                          T(80, 288, 320, 52, "{message}", "title2", "danger", "center", lines=2, line_height=21, **{"if": "error"})]
+    s.screens["volume"] = [*gg_panel_at(40, 284, 400, 62, "frame_solid"),
+                           {"type": "icon", "x": 62, "y": 304, "size": 22, "icon": "speaker", "color": "gold"},
+                           meter(94, 307, 286, 16, "volume"),
+                           T(384, 284, 40, 62, "{volume}", "small", "text", "right")]
+    s.screens["keyboard"] = [{"type": "native", "part": "screen", "recolor": False}, P("titlebar"),
+                             *GS(130, 0, 220, 32, "{sheet_title}", "row_title", "text", "center")]
+    prune(s)
+    return s
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     skins = [nano_glass(), walkman(), terminal(), winamp(), paper(), big_type(), cassette(), neon(), zune(),
-             bunny_bow()]
+             bunny_bow(), pixel_quest(), gilded_grove()]
     for colour_id, name, bt, bb, ht, hb, acc in [
         ("silver", "Silver", "#D5D9DF", "#9AA0A8", "#B9C0C9", "#7D858F", "#5E6670"),
         ("pink", "Pink", "#F7C6D9", "#D9799E", "#F29BBE", "#D9558A", "#C2386F"),

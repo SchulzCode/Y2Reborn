@@ -129,6 +129,71 @@ fn cjk_tracks() -> Vec<Track> {
     out
 }
 
+/// Titles with symbols, emoji sequences and a decomposed accent (Y2Reborn
+/// #213): drawn from the emoji and symbol fonts when `REBORN_EMOJI_FONT`,
+/// `REBORN_SYMBOLS_FONT` and `REBORN_SYMBOLS2_FONT` (or the image paths)
+/// name them.
+fn emoji_tracks() -> Vec<Track> {
+    let albums: [(&str, &str, &[&str]); 4] = [
+        (
+            "Neon ☆ Arcade",
+            "Synthwave ♫ Nights",
+            &[
+                "Drive ⏵ 🚗💨",
+                "Heartbeat ❤\u{fe0f}",
+                "Sunrise ☀\u{fe0f} (Extended Mix)",
+            ],
+        ),
+        (
+            "Família Ferreira",
+            // As macOS writes it: "e" + U+0301.
+            "Cafe\u{301} da Manhã",
+            &["Saudade 🇧🇷", "Noite 🌙✨", "Mãe"],
+        ),
+        (
+            "DJ 👨\u{200d}👩\u{200d}👧 Crew",
+            "Party 🎉",
+            &[
+                "Level 1\u{fe0f}\u{20e3}",
+                "Thumbs 👍🏽 Up",
+                "Pride 🏳\u{fe0f}\u{200d}🌈 Anthem",
+                "Rock 🤘🏻 n Roll",
+            ],
+        ),
+        (
+            "∞ Infinity",
+            "Symbols ⌘ ⚡",
+            &["√2 ≈ 1.414", "✓ Done ✗ Not", "⏻ Power Off"],
+        ),
+    ];
+    let mut out = vec![];
+    for (artist, album, titles) in albums {
+        for (n, title) in titles.iter().enumerate() {
+            let i = out.len();
+            out.push(Track {
+                id: 2000 + i as i64,
+                source_id: "internal".into(),
+                path: format!("/media/internal/music/emoji/{i:02}.flac").into(),
+                filename: format!("{n:02} {title}.flac"),
+                title: (*title).into(),
+                artist: artist.into(),
+                album: album.into(),
+                album_artist: artist.into(),
+                track: n as u32 + 1,
+                duration_ms: 198_000 + i as u64 * 11_000,
+                codec: "flac".into(),
+                sample_rate: 44_100,
+                channels: 2,
+                artwork: true,
+                online: true,
+                genre: "Pop".into(),
+                ..Default::default()
+            });
+        }
+    }
+    out
+}
+
 fn status() -> Value {
     json!({"schema":"org.y2linux.status/v1",
         "record":{"kernel":"6.18.0-y2linux-preview","boot_id":"preview-boot"},
@@ -284,13 +349,29 @@ fn home_focus(ui: &Ui, m: &mut AppModel, key: &str) {
         .unwrap_or_else(|| panic!("Home has no {key}"));
 }
 
-/// `at` over the CJK library, playing `current` (an index into it).
-fn cjk_at(screen: Screen, filter: &str, current: usize) -> AppModel {
+fn at(screen: Screen, filter: &str) -> AppModel {
+    let mut m = model();
+    m.screen = screen;
+    m.navigation.filter = filter.into();
+    m
+}
+
+/// `at` over `tracks` as the whole library, playing `current` (an index).
+fn library_at(screen: Screen, filter: &str, tracks: Vec<Track>, current: usize) -> AppModel {
     let mut m = at(screen, filter);
-    let tracks = cjk_tracks();
     m.replace_queue(tracks.clone(), current).unwrap();
     m.library.tracks = tracks;
     m
+}
+
+/// `at` over the CJK library, playing `current` (an index into it).
+fn cjk_at(screen: Screen, filter: &str, current: usize) -> AppModel {
+    library_at(screen, filter, cjk_tracks(), current)
+}
+
+/// `at` over the emoji library, playing `current` (an index into it).
+fn emoji_at(screen: Screen, filter: &str, current: usize) -> AppModel {
+    library_at(screen, filter, emoji_tracks(), current)
 }
 
 /// The key of the book titled `title` (preview fixtures only).
@@ -401,6 +482,81 @@ fn books_at(screen: Screen, filter: &str) -> AppModel {
         .shelf
         .record(&dune_book, &tracks, 0, m.position_ms, 1.25, now);
     m
+}
+
+/// Storage with sizes: the fixture songs inside weigh 100 MB each; on the card sit `songs` songs,
+/// `books` audiobooks (one file each) and `films` videos, and the card's space is `used` of 128 GB.
+fn storage_library(m: &mut AppModel, songs: usize, books: usize, films: usize, used: u64) {
+    use reborn_core::platform::{SdCard, VolumeSpace, VolumeState};
+    for t in &mut m.library.tracks {
+        t.size = 100_000_000;
+    }
+    let on_card = |path: String, size: u64, ms: u64, codec: &str, book: bool| Track {
+        source_id: "uuid:CARD".into(),
+        filename: path.rsplit('/').next().unwrap_or_default().into(),
+        path: path.into(),
+        size,
+        duration_ms: ms,
+        codec: codec.into(),
+        book,
+        online: true,
+        ..Default::default()
+    };
+    for i in 0..songs {
+        let path = format!(
+            "/media/sd/Music/Artist {}/Album {}/{i}.flac",
+            i / 90,
+            i / 12
+        );
+        m.library
+            .tracks
+            .push(on_card(path, 11_300_000, 224_000, "flac", false));
+    }
+    for i in 0..books {
+        let path = format!("/media/sd/Audiobooks/Book {i}/01.mp3");
+        m.library
+            .tracks
+            .push(on_card(path, 544_000_000, 30_600_000, "mp3", true));
+    }
+    for i in 0..films {
+        let path = format!("/media/sd/Videos/Film {i}.mp4");
+        m.library
+            .tracks
+            .push(on_card(path, 380_000_000, 5_400_000, "h264/aac", false));
+    }
+    m.platform.snapshot.storage.sd = SdCard::Ready(VolumeSpace {
+        state: VolumeState::Ready,
+        free_bytes: Some(128_000_000_000 - used),
+        total_bytes: Some(128_000_000_000),
+    });
+    m.navigation.focus = 0;
+}
+
+/// A real player's Storage: 745 FLAC files on a 64 GB card and nothing in the library inside (the
+/// 889 MB used there is the radio firmware).
+fn storage_player(m: &mut AppModel) {
+    use reborn_core::platform::{SdCard, VolumeSpace, VolumeState};
+    m.library.tracks.clear();
+    for i in 0..745 {
+        m.library.tracks.push(Track {
+            source_id: "uuid:CARD".into(),
+            path: format!("/media/sd/Music/Artist/Album/{i}.flac").into(),
+            filename: format!("{i}.flac"),
+            size: 22_677_935,
+            duration_ms: 237_030,
+            codec: "flac".into(),
+            online: true,
+            ..Default::default()
+        });
+    }
+    let space = |free, total| VolumeSpace {
+        state: VolumeState::Ready,
+        free_bytes: Some(free),
+        total_bytes: Some(total),
+    };
+    m.platform.snapshot.storage.internal = space(4_796_477_440, 5_685_657_600);
+    m.platform.snapshot.storage.sd = SdCard::Ready(space(45_782_564_864, 62_692_630_528));
+    m.navigation.focus = 0;
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -681,6 +837,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.accent = orange;
         ui.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(600));
     });
+    // Skins can tell the wheel from the volume buttons and the screen under the line (#143).
+    case!(
+        "16b-volume-wheel-home",
+        at(Screen::Home, ""),
+        move |ui, _| {
+            ui.accent = orange;
+            ui.volume_wheel = true;
+            ui.volume_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(600));
+        }
+    );
     // Up Next (Beta 8.33): history above the song playing, your queue,
     // then the rest of the album.
     fn up_next(ui: &mut reborn_ui::Ui, m: &mut AppModel, focus_key: Option<&str>) {
@@ -1046,6 +1212,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             m.navigation.focus = 5;
         }
     );
+    // #222: each output has its own equalizer; the title names the one playing.
+    case!(
+        "28d-equalizer-bluetooth",
+        at(Screen::Equalizer, ""),
+        |_, m| {
+            m.output = AudioOutput::Bluetooth("AA".into());
+            m.settings.eq_output = Some(reborn_core::EqOutput::Bluetooth {
+                address: "AA".into(),
+                name: "AirPods Pro".into(),
+            });
+            m.settings.eq_enabled = true;
+            m.settings.eq_bands = reborn_core::flat_eq_bands();
+            for (band, gain) in m.settings.eq_bands.iter_mut().zip([-2., 0., 4., 3., 0.]) {
+                band.gain_db = gain;
+            }
+            m.navigation.focus = 2;
+        }
+    );
     case!("27b-output", at(Screen::Output, ""), |_, m| {
         m.settings.hp_level = reborn_core::HpLevel::Medium;
         m.navigation.focus = 2;
@@ -1104,9 +1288,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         m.navigation.focus = 1;
         m.settings.screen_timeout_seconds = 30;
     });
+    // Power plan 2026-11: Display > Battery Saver.
+    case!(
+        "31b-battery-saver",
+        at(Screen::SettingsDisplay, reborn_ui::BATTERY_SAVER),
+        |_, m| {
+            m.navigation.focus = 1;
+        }
+    );
     case!("32-storage", at(Screen::Storage, ""), |_, m| m
         .navigation
         .focus = 0);
+    case!("32-storage-split", at(Screen::Storage, ""), |_, m| {
+        storage_library(m, 5_400, 18, 9, 75_400_000_000)
+    });
+    // A real player: 745 FLAC files on a 64 GB card, nothing inside but the radio firmware.
+    case!(
+        "32-storage-split-player",
+        at(Screen::Storage, ""),
+        |_, m| { storage_player(m) }
+    );
+    case!("32-storage-split-music", at(Screen::Storage, ""), |_, m| {
+        storage_library(m, 1_500, 0, 0, 17_000_000_000)
+    });
+    // The most the page can hold: every kind on both volumes, a cable in and a card to repair.
+    case!("32-storage-split-full", at(Screen::Storage, ""), |_, m| {
+        storage_library(m, 5_400, 18, 9, 84_000_000_000);
+        for (i, t) in m.library.tracks.iter_mut().take(18).enumerate() {
+            match i {
+                0..=1 => t.book = true,
+                2..=3 => t.codec = "h264/aac".into(),
+                _ => {}
+            }
+        }
+        m.platform.snapshot.usb = reborn_core::platform::UsbTransfer::Ready;
+        if let reborn_core::platform::SdCard::Ready(space) = m.platform.snapshot.storage.sd {
+            m.platform.snapshot.storage.sd = reborn_core::platform::SdCard::ReadOnly(space);
+        }
+    });
     case!(
         "32-storage-setup-waiting",
         at(Screen::Storage, ""),
@@ -1171,6 +1390,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             version: "1.1.0".into(),
         };
         m.platform.snapshot.update.can_download = true;
+    });
+    // #217: System > About > Name, and the keyboard it opens.
+    case!("33c-about-name", at(Screen::About, ""), |ui, _| {
+        ui.bluetooth.name = Some("Kitchen Y2".into());
+    });
+    case!("33d-name-keyboard", at(Screen::About, ""), |ui, m| {
+        ui.bluetooth.name = Some("Kitchen Y2".into());
+        m.navigation.focus = 0;
+        ui.model_action(m, Action::Select);
     });
     case!("33b-error-reports", at(Screen::ErrorReports, ""), |_, m| {
         m.platform.snapshot.reports = Some(reborn_core::platform::ReportState {
@@ -1378,7 +1606,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     case!("34-update-downloading", at(Screen::Update, ""), |_, m| {
         m.platform.snapshot.update.phase = reborn_core::platform::UpdatePhase::Downloading;
-        m.platform.busy = Some(reborn_core::PlatformTask::UpdateStage);
+        m.platform.busy = Some(reborn_core::PlatformTask::UpdateStage(None));
     });
     case!("35-wifi-needs-firmware", at(Screen::Wifi, ""), |_, m| {
         m.platform.snapshot.radio_firmware = reborn_core::platform::RadioFirmware::Missing;
@@ -1395,9 +1623,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         at(Screen::Update, ""),
         |ui, m| {
             ui.update_run = true;
-            m.platform.busy = Some(reborn_core::PlatformTask::UpdateStage);
+            m.platform.busy = Some(reborn_core::PlatformTask::UpdateStage(None));
             m.platform.download = Some(reborn_core::platform::DownloadLive {
                 verifying: false,
+                release: Some("1.0.0-beta.9.3.43".into()),
                 bytes_done: 23_400_000,
                 bytes_total: 58_700_000,
                 speed_bytes_per_s: Some(3_250_000),
@@ -1411,15 +1640,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         at(Screen::Update, ""),
         |ui, m| {
             ui.update_run = true;
-            m.platform.busy = Some(reborn_core::PlatformTask::UpdateStage);
+            m.platform.busy = Some(reborn_core::PlatformTask::UpdateStage(None));
             m.platform.download = Some(reborn_core::platform::DownloadLive {
                 verifying: true,
+                release: Some("1.0.0-beta.9.3.43".into()),
                 bytes_done: 58_700_000,
                 bytes_total: 58_700_000,
                 speed_bytes_per_s: None,
                 seconds_left: None,
                 check_percent: Some(63),
             });
+        }
+    );
+    // Y2Reborn #192: the page names the version that is downloaded.
+    case!(
+        "34e-update-ready",
+        at(Screen::Update, "software"),
+        |_, m| {
+            let u = &mut m.platform.snapshot.update;
+            u.phase = reborn_core::platform::UpdatePhase::ReadyToInstall;
+            u.queued_version = Some("1.0.0-beta.9.3.43".into());
+            u.can_install = true;
+            u.can_cancel = true;
         }
     );
     case!("34d-update-installing", at(Screen::Update, ""), |ui, _| {
@@ -1807,6 +2049,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             m.navigation.focus = 2;
         }
     );
+    // Power plan 2026-11: the third row (Battery Saver) still fits; its line while it is on.
+    case!(
+        "51d-display-saver-on",
+        at(Screen::SettingsDisplay, ""),
+        |_, m| {
+            m.navigation.focus = 2;
+            m.settings.battery_saver = reborn_core::BatterySaver::On;
+        }
+    );
     // Beta 8.18: Customize (Wrap Around, Home Menu, Album View).
     case!("51c-customize", at(Screen::Customize, ""));
     case!(
@@ -1837,6 +2088,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         m.settings.pin_home("albums", true);
         m.navigation.focus = 1;
     });
+    // Y2Reborn #195: switched on, but no book or film for Home to show yet.
+    case!(
+        "53b-home-menu-empty-shelves",
+        at(Screen::HomeMenu, ""),
+        |_, m| {
+            m.library.tracks.retain(|t| !t.book && !t.is_video());
+            m.navigation.focus = 1;
+        }
+    );
     case!("75-music", at(Screen::Music, ""), |_, m| m
         .navigation
         .focus = 1);
@@ -2068,6 +2328,56 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "77l-cjk-search-results",
         cjk_at(Screen::Search, "first", 0),
         |_, m| m.navigation.focus = 1
+    );
+
+    // Symbols and emoji in titles and playlist names (Y2Reborn #213).
+    case!(
+        "77m-emoji-now-playing",
+        emoji_at(Screen::NowPlaying, "", 8),
+        move |ui, _| ui.accent = orange
+    );
+    case!(
+        "77n-emoji-songs",
+        emoji_at(Screen::Tracks, "", 0),
+        move |ui, m| {
+            ui.accent = teal;
+            m.navigation.focus = 4;
+        }
+    );
+    case!(
+        "77o-emoji-albums",
+        emoji_at(Screen::Albums, "", 0),
+        move |ui, m| {
+            ui.accent = orange;
+            m.navigation.focus = 1;
+        }
+    );
+    case!(
+        "77p-emoji-playlists",
+        at(Screen::Playlists, ""),
+        move |ui, m| {
+            m.settings.music_directory = "/media/internal/music".into();
+            let names = [
+                "🎧 Chill Vibes",
+                "Workout 💪🔥",
+                "Sleep 😴🌙",
+                "🇯🇵 Japan Trip",
+                "Up Vibe ☀\u{fe0f}",
+                "Party 🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉🎉",
+            ];
+            ui.playlists.set_lists(
+                names
+                    .iter()
+                    .map(|name| reborn_core::playlist::Playlist {
+                        path: format!("/media/internal/music/Playlists/{name}.m3u8").into(),
+                        name: (*name).into(),
+                        stamp: (1, 1),
+                        ..Default::default()
+                    })
+                    .collect(),
+            );
+            m.navigation.focus = 3;
+        }
     );
 
     let mut manifest = vec![];

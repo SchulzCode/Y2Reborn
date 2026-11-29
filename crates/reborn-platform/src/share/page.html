@@ -96,6 +96,10 @@ input[type=file] { display:none; }
   'use strict';
   const $ = function (id) { return document.getElementById(id); };
   let root = null, path = [], storages = [], uploading = false;
+  // Each listing asked for gets the next number; only the newest one is drawn. The player answers
+  // every connection on its own thread, so a slow folder (thousands of songs) could arrive after
+  // the one opened next and show its files there, Rename and Delete included (Y2Linux #152).
+  let asked = 0;
   const waiting = [];
 
   function size(bytes) {
@@ -161,12 +165,13 @@ input[type=file] { display:none; }
   }
 
   function home() {
-    root = null; path = [];
+    const ticket = ++asked;
     fetch('/api/list', { credentials: 'same-origin' }).then(function (answer) {
       if (answer.status === 401) { gate(); return null; }
       return answer.json();
     }).then(function (data) {
-      if (!data) return;
+      if (!data || ticket !== asked) return;
+      root = null; path = [];
       storages = data.storages;
       $('browser').hidden = false; $('home').hidden = false; $('folder').hidden = true;
       const box = $('storages');
@@ -190,8 +195,12 @@ input[type=file] { display:none; }
   }
 
   function open(key, parts) {
-    root = key; path = parts;
-    ask('GET', address('/api/list')).then(function (answer) { return answer.json(); }).then(function (data) {
+    const ticket = ++asked;
+    const query = new URLSearchParams({ root: key, path: '/' + parts.join('/') });
+    ask('GET', '/api/list?' + query).then(function (answer) { return answer.json(); }).then(function (data) {
+      // A folder opened after this one, or Storage, wins; the shown folder is the one drawn.
+      if (ticket !== asked) return;
+      root = key; path = parts;
       $('home').hidden = true; $('folder').hidden = false; $('browser').hidden = false;
       const list = $('list');
       list.textContent = '';

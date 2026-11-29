@@ -11,7 +11,11 @@ const LETTER_SCROLL_STEPS: i32 = 3;
 impl Ui {
     pub fn action(&mut self, m: &mut AppModel, tracks: &[Track], action: Action) -> Effect {
         if let Action::Command(command) = action {
-            return self.run_command(m, tracks, command);
+            let effect = self.run_command(m, tracks, command);
+            if matches!(effect, Effect::AdjustVolume(_)) {
+                self.volume_wheel = false;
+            }
+            return effect;
         }
         if self.face_pick(m, action) {
             return Effect::None;
@@ -24,6 +28,12 @@ impl Ui {
             .lyrics_action(m, action)
             .or_else(|| self.whats_new_action(m, action))
             .unwrap_or_else(|| self.action_inner(m, tracks, action));
+        if matches!(effect, Effect::AdjustVolume(_)) {
+            self.volume_wheel = matches!(
+                action,
+                Action::WheelClockwise(_) | Action::WheelCounterClockwise(_)
+            );
+        }
         // Cover Flow and the album page hand the centre cover to each other.
         if m.settings.album_view == reborn_core::AlbumView::CoverFlow && !self.motion_fixed {
             let kind = match (before.0, m.screen) {
@@ -450,9 +460,16 @@ impl Ui {
                     .get(i)
                     .is_some_and(|r| r.search_kind() == catalog::SearchKind::Heading),
             };
+            // Past an end, a heading lets a wrapping list carry on from the other.
+            let may_wrap = wraps && rested && delta.abs() == 1;
+            let mut hops = 0;
             while heading(next) {
-                let n = next as i32 + delta.signum();
-                if n < 0 || n > last {
+                let mut n = next as i32 + delta.signum();
+                if may_wrap && (n < 0 || n > last) {
+                    n = n.rem_euclid(count as i32);
+                }
+                hops += 1;
+                if n < 0 || n > last || hops >= count {
                     next = *focus;
                     break;
                 }
@@ -504,6 +521,10 @@ impl Ui {
             Self::back(m);
             return Effect::None;
         }
+        if key.starts_with(crate::views_books::SERIES) {
+            Self::go(m, Screen::Audiobooks, key);
+            return Effect::None;
+        }
         if let Some(effect) = self.select_book(m, key) {
             return effect;
         }
@@ -526,7 +547,8 @@ impl Ui {
             }
             self.update_run = true;
             return Effect::Platform(if key == "update_now" {
-                PlatformTask::UpdateStage
+                // The release this page showed, and no other (Y2Reborn #192).
+                PlatformTask::UpdateStage(m.platform.snapshot.update.offered_sequence)
             } else {
                 PlatformTask::UpdateApply
             });

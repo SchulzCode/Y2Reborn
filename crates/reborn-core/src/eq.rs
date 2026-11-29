@@ -172,6 +172,19 @@ pub fn safe_preamp_db(file_preamp: Option<f32>, bands: &[EqBand]) -> f32 {
     rounded.max(-60.0) as f32
 }
 
+/// Keep a stored profile within what the engine plays: at most `MAX_BANDS`
+/// filters and a preamp that still covers them; an empty one is dropped and off.
+pub fn sanitize_stored(profile: &mut Option<EqProfile>, on: &mut bool) {
+    if let Some(p) = profile {
+        p.bands.truncate(MAX_BANDS);
+        p.preamp_db = safe_preamp_db(Some(p.preamp_db), &p.bands);
+    }
+    if profile.as_ref().is_none_or(|p| p.bands.is_empty()) {
+        *profile = None;
+        *on = false;
+    }
+}
+
 /// Biquad coefficients (b0, b1, b2, a0, a1, a2), as FFmpeg's af_biquads.
 fn coefficients(band: &EqBand, rate: f64) -> [f64; 6] {
     let a = 10f64.powf(f64::from(band.gain_db) / 40.0);

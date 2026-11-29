@@ -173,6 +173,13 @@ pub struct Download {
     /// A check that failed after one had offered a release: why (the offer stays).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_check_failure: Option<String>,
+    /// The release tag the signed release index named for the release on offer: Update Now downloads
+    /// from that tag only (none from a channel without an index).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
+    /// The SHA-256 of that release's manifest.json, as the index pins it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manifest_sha256: Option<String>,
 }
 
 impl Download {

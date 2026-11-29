@@ -1,6 +1,6 @@
 mod glyphs;
 mod native;
-pub use glyphs::{cjk_font, glyph_page, GlyphPage, CJK_FONT_ENV, CJK_FONT_PATH, GLYPH_PAGE};
+pub use glyphs::{fallback_font, glyph_page, FallbackFont, GlyphPage, GLYPH_PAGE};
 pub use native::{Atlases, Renderer};
 use serde::{Deserialize, Serialize};
 

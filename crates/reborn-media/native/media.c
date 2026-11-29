@@ -52,6 +52,7 @@
 #include "seek_index.h"
 /* video.c */
 int rb_video_codec(enum AVCodecID id);
+int rb_video_unplayable_codec(enum AVCodecID id);
 int rb_video_thumbnail(const char *path, uint8_t *rgba, int side);
 
 typedef struct {
@@ -124,7 +125,10 @@ typedef struct {
   char date[128], genre[512];
   uint64_t open_us, probe_us, io_bytes;
   uint32_t info_runs;
+  /* An audiobook's series and its place in it (Y2Linux #144). */
+  char series[512], series_part[64];
 } RbMetadata;
+_Static_assert(sizeof(RbMetadata) == 4912, "RbMetadata ABI");
 
 #define RB_EQ_BANDS 20
 typedef struct {
@@ -175,13 +179,21 @@ typedef struct {
   int stream, output_rate, output_bytes, output_format;
   enum AVSampleFormat output_fmt;
   int decoder_eof, source_eof, source_null_sent, filter_eof, output_drained;
+  /* An error met after part of a read was filled: returned by the next read. */
+  int deferred_error;
   int first_frame;
   int seek_pending;
   uint64_t skip_start, skip_end, packets, frames, corrupt_packets;
   int64_t position, seek_target, seek_trim_remaining;
+  /* Where the file's own clock starts (AV_TIME_BASE). A film cut from a recording may start at 1.4 s;
+   * positions count from the start of the file, as the picture's do (video.c), not from that time. */
+  int64_t start_us;
   uint8_t *pending;
   size_t pending_frames, pending_offset, pending_capacity;
   double applied_gain_db, headroom_db;
+  /* The filter graph changes the signal (volume stage, ReplayGain, EQ, tempo):
+   * set by make_filter_graph, read by init_output_swr. */
+  int graph_alters_signal;
   char filter_description[1024];
   uint64_t open_us, probe_us;
   uint32_t info_runs;
@@ -739,12 +751,15 @@ static int make_filter_graph(RbMedia *m) {
                       "aformat=sample_fmts=fltp:channel_layouts=stereo");
   if (used < 0 || (size_t)used >= sizeof(chain))
     return AVERROR(EINVAL);
+  int tempo = m->dsp.speed >= 0.5 && m->dsp.speed <= 2.0 && fabs(m->dsp.speed - 1.0) > 0.001;
+  int volume_stage = m->dsp.volume != 100 || rg != 0.0 || headroom != 0.0 || preamp != 0.0;
+  m->graph_alters_signal = tempo || volume_stage || active_eq;
   /* Speed without a pitch change (WSOLA). Positions stay in the source's
    * time: the decoder's timestamps come before the filter. */
-  if (m->dsp.speed >= 0.5 && m->dsp.speed <= 2.0 && fabs(m->dsp.speed - 1.0) > 0.001)
+  if (tempo)
     used += snprintf(chain + used, sizeof(chain) - (size_t)used,
                      ",atempo=tempo=%.4f", m->dsp.speed);
-  if (m->dsp.volume != 100 || rg != 0.0 || headroom != 0.0 || preamp != 0.0) {
+  if (volume_stage) {
     double linear = pow(10.0, applied / 20.0);
     used += snprintf(chain + used, sizeof(chain) - (size_t)used,
                      ",volume=volume=%.12f", linear);
@@ -886,7 +901,8 @@ static int decode_more(RbMedia *m) {
     int64_t pts = m->frame->best_effort_timestamp;
     if (pts != AV_NOPTS_VALUE) {
       int64_t decoded = av_rescale_q(pts, m->f->streams[m->stream]->time_base,
-                                     (AVRational){1, m->c->sample_rate});
+                                     (AVRational){1, m->c->sample_rate}) -
+                        av_rescale(m->start_us, m->c->sample_rate, AV_TIME_BASE);
       if (m->seek_pending) {
         m->seek_trim_remaining = decoded < m->seek_target
                                      ? m->seek_target - decoded
@@ -1107,7 +1123,8 @@ static int admit_streams(RbMedia *m, const char *path) {
     if (!audio) return AVERROR_INVALIDDATA;
     s->discard = AVDISCARD_ALL;
     /* More than a cover: a picture track with many pictures or a real frame rate. */
-    film |= s->nb_frames != 1 && rb_video_codec(s->codecpar->codec_id);
+    film |= s->nb_frames != 1 && (rb_video_codec(s->codecpar->codec_id) ||
+                                  rb_video_unplayable_codec(s->codecpar->codec_id));
   }
   if (film && path && !(m->video_path = strdup(path))) return AVERROR(ENOMEM);
   return 0;
@@ -1245,15 +1262,30 @@ static void extract_metadata(RbMedia *m, RbMetadata *meta) {
        album_artist && *album_artist ? album_artist : tag(m, "album artist"));
   text(meta->date, sizeof(meta->date), alias(m, "date", "year"));
   text(meta->genre, sizeof(meta->genre), tag(m, "genre"));
+  /* Audiobook series (Y2Linux #144): SERIES / SERIES-PART (ID3 TXXX, MP4
+   * freeform, Vorbis; Audiobookshelf, Mp3tag), ID3 MVNM / MVIN (FFmpeg keeps
+   * the frame names; MP4 ©mvn it drops), then the grouping (©grp, TIT1). */
+  const char *series = alias(m, "series", "mvnm");
+  if (!*series)
+    series = alias(m, "movementname", "grouping");
+  text(meta->series, sizeof(meta->series), series);
+  const char *part = alias(m, "series-part", "series_part");
+  if (!*part)
+    part = alias(m, "mvin", "movement");
+  text(meta->series_part, sizeof(meta->series_part), part);
   text(meta->codec, sizeof(meta->codec), avcodec_get_name(p->codec_id));
   /* A film names both codecs, picture first ("h264/aac"): the library tells films by the "/". */
   if (m->video_path)
     for (unsigned i = 0; i < m->f->nb_streams; i++) {
       AVCodecParameters *v = m->f->streams[i]->codecpar;
-      if (v->codec_type != AVMEDIA_TYPE_VIDEO || !rb_video_codec(v->codec_id)) continue;
+      int playable = rb_video_codec(v->codec_id);
+      if (v->codec_type != AVMEDIA_TYPE_VIDEO ||
+          !(playable || rb_video_unplayable_codec(v->codec_id)))
+        continue;
       snprintf(meta->codec, sizeof(meta->codec), "%s/%s", avcodec_get_name(v->codec_id),
                avcodec_get_name(p->codec_id));
-      meta->artwork = 1;
+      /* A picture only where the player can decode one (a film it cannot play has none). */
+      meta->artwork = playable;
       break;
     }
   meta->track = ordinal(alias(m, "track", "tracknumber"));
@@ -1360,6 +1392,34 @@ fail:
   return ret;
 }
 
+/* Whether the final conversion to S16 dithers. FFmpeg dithers every float to
+ * S16 conversion and this graph is always float, so a 16-bit file played as it
+ * is would get noise added to samples that need none: what is bit-exact stays
+ * bit-exact. Dither where the conversion really loses information: a source
+ * deeper than 16 bits or a lossy decode (not S16), another rate, more than two
+ * channels, or a signal the graph changed (volume stage, ReplayGain, EQ,
+ * tempo). Needs make_filter_graph to have run. */
+static int output_dithers(const RbMedia *m) {
+  if (m->output_fmt != AV_SAMPLE_FMT_S16)
+    return 0;
+  int integer16 = m->c->sample_fmt == AV_SAMPLE_FMT_S16 ||
+                  m->c->sample_fmt == AV_SAMPLE_FMT_S16P;
+  int untouched = integer16 && m->c->sample_rate == m->output_rate &&
+                  m->c->ch_layout.nb_channels <= 2 && !m->graph_alters_signal;
+  return !untouched;
+}
+
+/* Initialise the final conversion (m->output_swr, allocated or closed), with
+ * triangular dither shaped away from the middle of the band where
+ * `output_dithers` says so. */
+static int init_output_swr(RbMedia *m) {
+  int r = av_opt_set_int(m->output_swr, "dither_method",
+                         output_dithers(m) ? SWR_DITHER_TRIANGULAR_HIGHPASS
+                                           : SWR_DITHER_NONE,
+                         0);
+  return r < 0 ? r : swr_init(m->output_swr);
+}
+
 int rb_media_open(const char *path, int rate, int output_format,
                   const RbDspConfig *dsp, RbCancel *cancel, RbMedia **out,
                   RbMetadata *meta) {
@@ -1390,6 +1450,7 @@ int rb_media_open(const char *path, int rate, int output_format,
   if (ret < 0)
     goto fail;
   m->stream = ret;
+  m->start_us = m->f->start_time == AV_NOPTS_VALUE ? 0 : m->f->start_time;
   m->c = avcodec_alloc_context3(codec);
   if (!m->c) {
     ret = AVERROR(ENOMEM);
@@ -1417,9 +1478,10 @@ int rb_media_open(const char *path, int rate, int output_format,
   ret = swr_alloc_set_opts2(&m->output_swr, &stereo, m->output_fmt,
                             m->output_rate, &stereo, AV_SAMPLE_FMT_FLTP,
                             m->c->sample_rate, 0, NULL);
-  if (ret < 0 || (ret = swr_init(m->output_swr)) < 0)
+  if (ret < 0)
     goto fail;
-  if ((ret = make_filter_graph(m)) < 0)
+  /* The graph first: whether it changes the signal decides the dither. */
+  if ((ret = make_filter_graph(m)) < 0 || (ret = init_output_swr(m)) < 0)
     goto fail;
   m->p = av_packet_alloc();
   m->frame = av_frame_alloc();
@@ -1465,23 +1527,47 @@ int rb_media_read(RbMedia *m, uint8_t *out, int capacity_frames,
   if (!m || !out || capacity_frames <= 0)
     return AVERROR(EINVAL);
   deadline(m->cancel);
-  int r = fill(m);
-  if (r < 0)
-    return r;
-  if (m->pending_frames == m->pending_offset)
+  if (m->deferred_error) {
+    int e = m->deferred_error;
+    m->deferred_error = 0;
+    return e;
+  }
+  /* Fill the caller's whole block, not one decoded frame: an MP3 frame is
+   * 1152 samples and an AAC frame 1024, so one block per frame woke the
+   * decoder and output threads ~40 times a second for nothing (Y2Reborn #176
+   * follow-up). The samples and their order are unchanged; the block's
+   * position is that of its first sample. */
+  size_t total = 0;
+  int64_t first = 0;
+  while (total < (size_t)capacity_frames) {
+    int r = fill(m);
+    if (r < 0) {
+      if (total == 0)
+        return r;
+      m->deferred_error = r;
+      break;
+    }
+    if (m->pending_frames == m->pending_offset)
+      break;
+    if (total == 0)
+      first = FFMAX(av_rescale(m->position, 1000, m->c->sample_rate), 0);
+    size_t n = m->pending_frames - m->pending_offset;
+    if (n > (size_t)capacity_frames - total)
+      n = (size_t)capacity_frames - total;
+    memcpy(out + total * (size_t)m->output_bytes,
+           m->pending + m->pending_offset * m->output_bytes,
+           n * (size_t)m->output_bytes);
+    m->pending_offset += n;
+    if (m->pending_offset == m->pending_frames)
+      m->pending_offset = m->pending_frames = 0;
+    total += n;
+  }
+  if (total == 0)
     return 0;
-  size_t n = m->pending_frames - m->pending_offset;
-  if (n > (size_t)capacity_frames)
-    n = (size_t)capacity_frames;
-  memcpy(out, m->pending + m->pending_offset * m->output_bytes,
-         n * (size_t)m->output_bytes);
-  *position = av_rescale(m->position, 1000, m->c->sample_rate);
-  m->pending_offset += n;
-  if (m->pending_offset == m->pending_frames)
-    m->pending_offset = m->pending_frames = 0;
+  *position = first;
   *packets = m->packets;
-  *frames = n;
-  return (int)n;
+  *frames = total;
+  return (int)total;
 }
 
 int rb_media_seek(RbMedia *m, int64_t ms) {
@@ -1492,16 +1578,16 @@ int rb_media_seek(RbMedia *m, int64_t ms) {
     m->seek_points_restored = 1;
     rb_seek_points_restore(&m->identity, m->f, m->stream);
   }
-  int r = avformat_seek_file(m->f, -1, INT64_MIN, ms * 1000, ms * 1000, 0);
+  int r = avformat_seek_file(m->f, -1, INT64_MIN, ms * 1000 + m->start_us, ms * 1000 + m->start_us, 0);
   if (r < 0)
     return r;
   avcodec_flush_buffers(m->c);
   swr_close(m->canonical_swr);
   swr_close(m->output_swr);
-  if ((r = swr_init(m->canonical_swr)) < 0 || (r = swr_init(m->output_swr)) < 0)
+  if ((r = swr_init(m->canonical_swr)) < 0)
     return r;
   close_graph(m);
-  if ((r = make_filter_graph(m)) < 0)
+  if ((r = make_filter_graph(m)) < 0 || (r = init_output_swr(m)) < 0)
     return r;
   m->decoder_eof = m->source_eof = m->source_null_sent = m->filter_eof = 0;
   m->output_drained = 0;
@@ -1510,6 +1596,7 @@ int rb_media_seek(RbMedia *m, int64_t ms) {
   m->seek_trim_remaining = 0;
   m->skip_start = m->skip_end = 0;
   m->pending_frames = m->pending_offset = 0;
+  m->deferred_error = 0;
   m->position = av_rescale(ms, m->c->sample_rate, 1000);
   m->seek_target = m->position;
   return 0;

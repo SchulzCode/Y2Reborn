@@ -256,8 +256,8 @@ fn update_screen_waits(
     use reborn_core::PlatformTask::{UpdateApply, UpdateStage};
     update_run
         && !restarting
-        && !matches!(busy, Some(UpdateStage | UpdateApply))
-        && !matches!(queued, Some(UpdateStage | UpdateApply))
+        && !matches!(busy, Some(UpdateStage(_) | UpdateApply))
+        && !matches!(queued, Some(UpdateStage(_) | UpdateApply))
 }
 
 struct Runtime {
@@ -297,6 +297,9 @@ struct Runtime {
     jack_pending: Option<bool>,
     /// The Bluetooth headphones just lost; they usually return (F51).
     lost_peer: Option<LostPeer>,
+    /// The listener switched Bluetooth off (Settings, the Quick Menu, a button or rebornctl), until
+    /// they switch it on: headphones dropping then are no loss to wait for (#136).
+    bluetooth_off_by_user: bool,
     playback_hints: reborn_platform::workload::Hints,
     interaction_hints: reborn_platform::workload::Hints,
     model: AppModel,
@@ -331,6 +334,8 @@ struct Runtime {
     kernel_events: Arc<Mutex<Vec<String>>>,
     background: background::Gate,
     art: bool,
+    /// Whose cover `art` is (`None` for a station's logo): `load` keeps it for the same song.
+    art_owner: Option<runtime::ArtOwner>,
     /// The cover or station logo now shown, square as decoded: a skin change uploads it again in
     /// that look's shape (`show_art`).
     art_square: Vec<u8>,
@@ -660,6 +665,9 @@ fn frame_gap(gliding: bool) -> Duration {
 /// Input readiness wakes immediately; the bounded timeout services asynchronous
 /// workers. Dirty frames use a start-to-start budget rather than adding the
 /// entire GPU/presentation cost to a fresh delay.
+/// The main loop's wait while music plays with the screen off.
+const DARK_PLAYBACK_INTERVAL: Duration = Duration::from_millis(500);
+
 fn main_loop_interval(
     screen_off: bool,
     dirty: bool,
@@ -675,6 +683,11 @@ fn main_loop_interval(
         } else {
             wait
         }
+    } else if playing && screen_off {
+        // Dark playback: nothing to draw, and the decoder keeps the queue and gapless itself; input,
+        // Bluetooth and AVRCP wake the loop at once. Position and track events wait at most this
+        // long (Y2Reborn #176 follow-up: 20 wakeups a second down to 2).
+        DARK_PLAYBACK_INTERVAL
     } else if playing {
         Duration::from_millis(50)
     } else if screen_off {
@@ -868,8 +881,7 @@ fn recover_settings(path: &Path) -> Option<reborn_core::Settings> {
         .balance
         .clamp(-reborn_core::MAX_BALANCE, reborn_core::MAX_BALANCE);
     settings.crossfade_ms = settings.crossfade_ms.min(30_000);
-    settings.eq_bands.truncate(8);
-    settings.sanitize_eq_profile();
+    settings.sanitize_eq();
     settings.brightness = settings.brightness.clamp(BRIGHTNESS_MIN, 100);
     Some(settings)
 }

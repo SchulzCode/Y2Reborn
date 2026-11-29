@@ -55,7 +55,9 @@
   }
  },
  "images": {
-  "scan": "images/scan.png"
+  "cursor": "images/cursor.png",
+  "scan": "images/scan.png",
+  "segment": "images/segment.png"
  },
  "parts": {
   "titlebar": [
@@ -1320,6 +1322,17 @@
     "color": "bar_text"
    },
    {
+    "type": "image",
+    "x": 203,
+    "y": 8,
+    "w": 8,
+    "h": 14,
+    "image": "cursor",
+    "frames": 2,
+    "fps": 2,
+    "if": "playing"
+   },
+   {
     "type": "text",
     "x": 16,
     "y": 44,
@@ -1444,7 +1457,8 @@
     "w": 442,
     "h": 10,
     "value": "progress",
-    "fill": "text"
+    "fill_image": "segment",
+    "fill_mode": "tile"
    },
    {
     "type": "text",

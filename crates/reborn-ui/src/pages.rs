@@ -74,9 +74,12 @@ pub(crate) fn home_rows(s: &Settings, tracks: &[Track]) -> Vec<Item> {
 }
 
 /// Customize > Home Menu: every place Home can show, in Home's order, each switched on or off; hold
-/// Select to move one (Y2Reborn #53).
-fn home_menu(ui: &Ui, m: &AppModel) -> Page {
+/// Select to move one (Y2Reborn #53). Audiobooks and Videos say when Home leaves them out for an
+/// empty shelf, so a switch that is on does not look broken (Y2Reborn #195).
+fn home_menu(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
     let carried = ui.home_moving.map(|c| c.to);
+    let has_books = tracks.iter().any(|t| t.book && t.online);
+    let has_videos = tracks.iter().any(|t| t.online && t.is_video());
     let rows = ui
         .home_menu_places(m)
         .into_iter()
@@ -92,8 +95,13 @@ fn home_menu(ui: &Ui, m: &AppModel) -> Page {
             } else {
                 (format!("home_show:{key}"), m.settings.home_shows(key))
             };
-            let moving = if carried == Some(place) { "Moving" } else { "" };
-            row(label, &row_key, moving).with_kind(RowKind::Toggle(on))
+            let note = match key {
+                _ if carried == Some(place) => "Moving",
+                "audiobooks" if !has_books => "No books yet",
+                "videos" if !has_videos => "No videos yet",
+                _ => "",
+            };
+            row(label, &row_key, note).with_kind(RowKind::Toggle(on))
         });
     let mut page = Page::rows(rows.collect());
     page.status = Some("Hold the centre button on an item to move it.".into());
@@ -179,7 +187,7 @@ pub fn page(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
     match m.screen {
         Screen::Home => Page::rows(home_rows(&m.settings, tracks)),
         Screen::Music => Page::rows(music(ui, m, tracks)),
-        Screen::HomeMenu => home_menu(ui, m),
+        Screen::HomeMenu => home_menu(ui, m, tracks),
         Screen::NowPlaying if m.current().is_none() => Page::hero(
             "Nothing Playing",
             "Choose an album, artist or song to start listening.",
@@ -214,10 +222,15 @@ pub fn page(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
         Screen::SettingsPlayback => Page::rows(vec![
             row("Gapless Playback", "gapless", "")
                 .with_kind(RowKind::Toggle(m.settings.gapless_enabled)),
-            row("Crossfade", "crossfade", crate::crossfade_label(m.settings.crossfade_ms))
-                .with_kind(RowKind::Chevron),
+            row(
+                "Crossfade",
+                "crossfade",
+                crate::crossfade_label(m.settings.crossfade_ms),
+            )
+            .with_kind(RowKind::Chevron),
         ]),
         Screen::SettingsLibrary => library::page(ui, m, tracks),
+        Screen::SettingsDisplay if m.navigation.filter == crate::BATTERY_SAVER => battery_saver(m),
         Screen::SettingsDisplay => {
             let mut rows = vec![];
             if m.platform.brightness_available {
@@ -235,6 +248,12 @@ pub fn page(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
                 )
                 .with_kind(RowKind::Chevron),
             );
+            // Automatic says when it has turned the saver on (the card keeps the chosen level).
+            let saver = match m.settings.battery_saver {
+                reborn_core::BatterySaver::Automatic if m.battery_saver_active() => "On now",
+                choice => choice.label(),
+            };
+            rows.push(row("Battery Saver", "battery_saver", saver).with_kind(RowKind::Chevron));
             Page::rows(rows)
         }
         Screen::Customize => crate::customize::page(ui, m),
@@ -262,16 +281,52 @@ pub fn page(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
                     .unwrap_or_else(|| "Y2Linux".into()),
             )
             .fact("Device", "Innioasis Y2")
-            .with_rows(vec![row("Version", "version", short_version(reborn_core::VERSION)), Item::new("Licenses", "value:Licenses\u{1f}Reborn is free software under the MIT license. The system includes open-source components under their own licenses; their texts are installed with the system software.")]),
+            .with_rows(about_rows(ui)),
         Screen::Maintenance => Page::rows(vec![
-            row("Reset Reborn Settings", "confirm:reset_settings", "Music and playlists stay"),
-            row("Forget Wi-Fi Networks", "confirm:forget_wifi", "Saved passwords are removed"),
-            row("Remove Bluetooth Pairings", "confirm:forget_bluetooth", "Pair your devices again"),
-            row("Rebuild Music Library", "confirm:rebuild_library", "Re-read every music file"),
-            row("Clear Cache", "confirm:clear_cache", "Removes saved artwork copies"),
+            row(
+                "Reset Reborn Settings",
+                "confirm:reset_settings",
+                "Music and playlists stay",
+            ),
+            row(
+                "Forget Wi-Fi Networks",
+                "confirm:forget_wifi",
+                "Saved passwords are removed",
+            ),
+            row(
+                "Remove Bluetooth Pairings",
+                "confirm:forget_bluetooth",
+                "Pair your devices again",
+            ),
+            row(
+                "Rebuild Music Library",
+                "confirm:rebuild_library",
+                "Re-read every music file",
+            ),
+            row(
+                "Clear Cache",
+                "confirm:clear_cache",
+                "Removes saved artwork copies",
+            ),
         ]),
         _ => Page::default(),
     }
+}
+
+/// System > About's rows: the player's Bluetooth name when the platform tells it (#217), the
+/// version (tapped seven times: the service menu) and the licenses.
+fn about_rows(ui: &Ui) -> Vec<Item> {
+    let mut rows = Vec::new();
+    if let Some(name) = &ui.bluetooth.name {
+        rows.push(row("Name", "device_name", name));
+    }
+    rows.push(row(
+        "Version",
+        "version",
+        short_version(reborn_core::VERSION),
+    ));
+    rows.push(Item::new("Licenses", "value:Licenses\u{1f}Reborn is free software under the MIT license. The system includes open-source components under their own licenses; their texts are installed with the system software."));
+    rows
 }
 
 pub fn output_name(ui: &Ui, m: &AppModel) -> String {
@@ -596,6 +651,32 @@ fn screen_timeout(m: &AppModel) -> Page {
     page
 }
 
+/// Settings → Display → Battery Saver: Off, At 15 %, On.
+fn battery_saver(m: &AppModel) -> Page {
+    let mut page = Page::rows(
+        reborn_core::BatterySaver::ALL
+            .into_iter()
+            .map(|s| {
+                row(s.label(), &format!("saver_set:{}", s.key()), "")
+                    .with_kind(RowKind::Check(m.settings.battery_saver == s))
+            })
+            .collect(),
+    );
+    page.status = Some(
+        match m.settings.battery_saver {
+            reborn_core::BatterySaver::Off => "The screen and animations stay as you set them.",
+            reborn_core::BatterySaver::Automatic => {
+                "Turns on by itself at 15 % on the battery: a dimmer screen, off after 15 s."
+            }
+            reborn_core::BatterySaver::On => {
+                "A dimmer screen, off after 15 s, and no animation. The music is unchanged."
+            }
+        }
+        .into(),
+    );
+    page
+}
+
 /// The skin picker: Reborn's own look first, then every installed skin.
 fn theme(ui: &Ui, m: &AppModel) -> Page {
     let light = crate::theme::REBORN_LIGHT;
@@ -824,11 +905,11 @@ fn bluetooth(ui: &Ui, m: &AppModel) -> Page {
         match b.scan {
             // A search also leaves the player visible for 2 minutes (y2-radiod), for a car
             // that pairs from its side (Y2Linux #116).
-            reborn_core::RadioScan::Starting | reborn_core::RadioScan::Scanning => Some(
+            reborn_core::RadioScan::Starting | reborn_core::RadioScan::Scanning => Some(format!(
                 "Searching… Put your headphones in pairing mode. A car can find this player \
-                 as Y2Linux for 2 minutes."
-                    .into(),
-            ),
+                     as “{}” for 2 minutes.",
+                b.name.as_deref().unwrap_or("Y2Linux")
+            )),
             reborn_core::RadioScan::Complete { found: 0 } => {
                 Some("No devices found. Put your headphones in pairing mode.".into())
             }
@@ -878,6 +959,12 @@ fn pc_transfer(m: &AppModel) -> Page {
                 "Connect Y2 to a computer with a USB cable to transfer music.",
             ),
         }
+    };
+    // The SD card is a drive of its own on the computer (SD Card as a USB Stick).
+    let page = if m.platform.snapshot.storage.sd == SdCard::OnComputer {
+        page.fact("SD Card", "A drive on the computer")
+    } else {
+        page
     };
     match free {
         Some(free) => page.fact("Internal Storage", free),
@@ -1234,6 +1321,12 @@ fn storage(m: &AppModel) -> Page {
             .with_kind(RowKind::Chevron),
         );
     }
+    // The SD card as a drive on a computer instead of a second Music Transfer storage
+    // (Y2Linux docs/planning/SD-DISK-MODE-PLAN.md); only on a platform that has it.
+    if let Some(on) = s.sd_disk {
+        page.rows
+            .push(row("SD Card as a USB Stick", "sd_disk", "").with_kind(RowKind::Toggle(on)));
+    }
     page = page.fact(
         "Internal Storage",
         match s.internal_setup {
@@ -1253,6 +1346,7 @@ fn storage(m: &AppModel) -> Page {
             SdCard::CheckTimedOut => "Check took too long · Insert it again".into(),
             SdCard::ReadOnly(_) => "Has errors · Playing only".into(),
             SdCard::Unchecked(_) => "Not checked · Playing only".into(),
+            SdCard::OnComputer => "On the computer · Eject it there".into(),
             SdCard::Unknown => "Checking…".into(),
         },
     );
@@ -1262,10 +1356,10 @@ fn storage(m: &AppModel) -> Page {
 pub fn update_summary(m: &AppModel) -> String {
     let s = &m.platform.snapshot;
     // The live record also covers a download Reborn found running after a restart.
-    if m.platform.busy == Some(PlatformTask::UpdateStage)
+    if m.platform.busy.is_some_and(PlatformTask::is_update_stage)
         || s.update.phase == UpdatePhase::Downloading
     {
-        return match m.platform.download {
+        return match &m.platform.download {
             Some(l) if l.verifying => format!("Checking · {}%", (l.fraction() * 100.) as u32),
             Some(l) => format!("Downloading · {}%", (l.fraction() * 100.) as u32),
             None => "Downloading…".into(),
@@ -1536,8 +1630,8 @@ fn update_page(ui: &Ui, m: &AppModel) -> Page {
     if busy == Some(PlatformTask::UpdateCheck) {
         return Page::hero("Checking for Updates…", "This takes a moment.");
     }
-    if busy == Some(PlatformTask::UpdateStage) || u.phase == UpdatePhase::Downloading {
-        return match m.platform.download {
+    if busy.is_some_and(PlatformTask::is_update_stage) || u.phase == UpdatePhase::Downloading {
+        return match &m.platform.download {
             Some(l) if l.verifying => Page::hero(
                 format!("Checking the Update… {}%", (l.fraction() * 100.) as u32),
                 "Making sure the download is complete and genuine.",
@@ -1604,7 +1698,14 @@ fn update_page(ui: &Ui, m: &AppModel) -> Page {
         }]),
         UpdatePhase::ReadyToInstall => Page::hero(
             "Ready to Install",
-            "The player restarts to install. It takes about a minute.",
+            match &u.queued_version {
+                Some(version) => format!(
+                    "Version {} is downloaded. The player restarts to install it. \
+                     It takes about a minute.",
+                    short_version(version)
+                ),
+                None => "The player restarts to install. It takes about a minute.".into(),
+            },
         )
         .with_rows(vec![
             disabled(
