@@ -6468,6 +6468,53 @@ fn the_loud_volume_warning_defaults_to_cancel_and_allows_on_confirm() {
 }
 
 #[test]
+fn the_24_bit_row_is_offered_by_the_platform_and_turning_it_on_asks_first() {
+    let mut ui = radios();
+    let mut m = app(Screen::Output);
+    let labels = |ui: &mut Ui, m: &AppModel| -> Vec<String> {
+        ui.rows(m, &[]).iter().map(|r| r.label.clone()).collect()
+    };
+    // Where the platform has no 24-bit output there is no row.
+    assert!(!labels(&mut ui, &m).contains(&"24-bit Playback".to_string()));
+    m.platform.hires_available = true;
+    assert!(labels(&mut ui, &m).contains(&"24-bit Playback".to_string()));
+    assert!(!m.settings.hires_output, "off until the listener agrees");
+
+    // Off: selecting the row only asks. Cancel is the first choice and changes nothing.
+    assert_eq!(select_key(&mut ui, &mut m, "confirm:hires"), Effect::None);
+    assert_eq!(
+        m.navigation.modal,
+        Some(Modal::Confirm(ConfirmAction::HiresOutput))
+    );
+    let rows = ui.modal_rows_public(&m, &[]);
+    let choices: Vec<_> = rows.iter().map(|r| r.label.as_str()).collect();
+    assert_eq!(choices, ["Cancel", "Turn On"]);
+    let (title, copy) = ui.modal_copy(&m);
+    assert!(title.contains("24-bit"), "{title}");
+    assert!(copy.contains("Experimental"), "{copy}");
+    assert!(copy.contains("Wi-Fi stays off"), "{copy}");
+    assert_eq!(ui.model_action(&mut m, Action::Select), Effect::None);
+    assert_eq!(m.navigation.modal, None);
+
+    // Agreeing turns it on.
+    select_key(&mut ui, &mut m, "confirm:hires");
+    ui.model_action(&mut m, Action::WheelClockwise(1));
+    assert_eq!(
+        ui.model_action(&mut m, Action::Select),
+        Effect::SetHiresOutput(true)
+    );
+    assert_eq!(m.navigation.modal, None);
+
+    // On: selecting the row turns it off at once, with no question.
+    m.settings.hires_output = true;
+    assert_eq!(
+        select_key(&mut ui, &mut m, "hires_off"),
+        Effect::SetHiresOutput(false)
+    );
+    assert_eq!(m.navigation.modal, None);
+}
+
+#[test]
 fn a_running_report_shows_its_steps_percent_and_what_happens() {
     use reborn_core::platform::{ReportDestination, ReportLive, ReportState, ReportStep};
     let mut ui = radios();

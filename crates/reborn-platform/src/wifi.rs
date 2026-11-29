@@ -12,13 +12,30 @@ use std::{
     os::unix::{fs::FileTypeExt, net::UnixDatagram},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicU8, Ordering},
         mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender},
     },
     thread,
     time::{Duration, Instant},
 };
 use y2p_contract::network::Published;
+/// Wi-Fi held off by the experimental 24-bit playback: no switch turns it on until the hold ends
+/// (`hold_off`, `release_hold`). The bus load of that stream hangs the player while Wi-Fi runs.
+static HOLD: AtomicU8 = AtomicU8::new(NOT_HELD);
+const NOT_HELD: u8 = 0;
+/// Held; Wi-Fi comes back when the hold ends.
+const HELD_RESTORE: u8 = 1;
+/// Held; Wi-Fi was off before, or the owner switched it off meanwhile, so it stays off.
+const HELD_STAY_OFF: u8 = 2;
+/// The radio core's status record: `functions=0x..` lists what runs on it.
+const CONNECTIVITY_STATUS: &str = "/sys/devices/platform/18070000.connectivity/status";
+/// The Wi-Fi bit of its `functions`.
+const WIFI_FUNCTION: u32 = 0x8;
+/// Extra time after the Wi-Fi function reports down.
+const SETTLE_AFTER_DOWN: Duration = Duration::from_millis(300);
+/// What a switch-on gets while the hold lasts.
+pub const HELD_REASON: &str = "Wi-Fi stays off while 24-bit playback is on";
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Network {
     pub ssid: String,
@@ -175,6 +192,13 @@ impl Paths {
             })
     }
     fn radio(&self, on: bool, persist: bool) -> Result<(), String> {
+        if on && held() {
+            return Err(HELD_REASON.into());
+        }
+        // The owner's own switch-off during a hold: it stays off afterwards.
+        if !on && persist && held() {
+            HOLD.store(HELD_STAY_OFF, Ordering::Release);
+        }
         // The radio daemon owns the switch (and the wake order with Bluetooth); this player
         // switches it only when the daemon does not run.
         if self.rfkill == std::path::Path::new("/sys/class/rfkill") {
@@ -412,6 +436,62 @@ pub fn problem(s: &Status) -> Option<reborn_core::platform::WifiProblem> {
 }
 pub fn radio(on: bool, persist: bool) -> Result<(), String> {
     Paths::default().radio(on, persist)
+}
+/// Whether the 24-bit playback holds Wi-Fi off now.
+pub fn held() -> bool {
+    HOLD.load(Ordering::Acquire) != NOT_HELD
+}
+/// Switch Wi-Fi off for the 24-bit playback, without touching the owner's saved choice, and keep
+/// it off (`radio(true, _)` is refused) until `release_hold`. `restore`: Wi-Fi was on, so it comes
+/// back at the release. Holding again switches it off again (a wake from sleep restores the
+/// radios behind the hold) and keeps the first `restore`.
+pub fn hold_off(restore: bool) -> Result<(), String> {
+    let paths = Paths::default();
+    paths.radio(false, false)?;
+    // The interface goes at once, the radio core's Wi-Fi function a fifth of a second later; a
+    // stream that starts before that hangs the player. Wait for it, with a margin.
+    if paths.rfkill == std::path::Path::new("/sys/class/rfkill") {
+        wait_function_down(Path::new(CONNECTIVITY_STATUS), Duration::from_secs(2));
+        thread::sleep(SETTLE_AFTER_DOWN);
+    }
+    let _ = HOLD.compare_exchange(
+        NOT_HELD,
+        if restore { HELD_RESTORE } else { HELD_STAY_OFF },
+        Ordering::AcqRel,
+        Ordering::Acquire,
+    );
+    Ok(())
+}
+/// Wait (at most `limit`) until the Wi-Fi function of the radio core's status record is off. A
+/// record that cannot be read ends the wait at once.
+fn wait_function_down(status: &Path, limit: Duration) {
+    let started = Instant::now();
+    while started.elapsed() < limit {
+        let Ok(text) = fs::read_to_string(status) else {
+            return;
+        };
+        if wifi_function_down(&text) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Whether a status record's `functions=` has no Wi-Fi bit (or has no such field).
+fn wifi_function_down(status: &str) -> bool {
+    status
+        .split_whitespace()
+        .find_map(|word| word.strip_prefix("functions=0x"))
+        .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+        .is_none_or(|functions| functions & WIFI_FUNCTION == 0)
+}
+
+/// End the hold; Wi-Fi comes back if it was on before and the owner has not switched it off.
+pub fn release_hold() -> Result<(), String> {
+    match HOLD.swap(NOT_HELD, Ordering::AcqRel) {
+        HELD_RESTORE => Paths::default().radio(true, false),
+        _ => Ok(()),
+    }
 }
 /// A new network block for a join, not selected and not saved yet.
 fn add_network(c: &Control, ssid: &str, password: &str, hidden: bool) -> Result<u32, String> {
@@ -2148,6 +2228,38 @@ mod tests {
 
 #[cfg(test)]
 mod ui_security_tests {
+    use super::{wait_function_down, wifi_function_down};
+    use std::{
+        fs,
+        time::{Duration, Instant},
+    };
+    #[test]
+    fn the_hold_waits_for_the_wifi_function_of_the_radio_core() {
+        assert!(!wifi_function_down(
+            "activated=1 powered=1 functions=0x9 calibrated=1"
+        ));
+        assert!(wifi_function_down(
+            "activated=1 powered=1 functions=0x1 calibrated=1"
+        ));
+        // No field to wait for: do not wait.
+        assert!(wifi_function_down("activated=0"));
+        let dir = std::env::temp_dir().join(format!("reborn-fn-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let status = dir.join("status");
+        fs::write(&status, "functions=0x9").unwrap();
+        let started = Instant::now();
+        wait_function_down(&status, Duration::from_millis(100));
+        assert!(
+            started.elapsed() >= Duration::from_millis(100),
+            "waited for the limit"
+        );
+        fs::write(&status, "functions=0x1").unwrap();
+        let started = Instant::now();
+        wait_function_down(&status, Duration::from_secs(5));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     use super::Network;
     #[test]
     fn only_supported_security_can_be_connected_from_the_wheel_ui() {

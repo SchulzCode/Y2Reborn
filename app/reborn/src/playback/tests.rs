@@ -331,6 +331,8 @@ fn spec(output: AudioOutput, rate: u32) -> SinkSpec {
         fallback: false,
         fallback_reason: String::new(),
         speaker: false,
+        hires: false,
+        hires_wanted: false,
     }
 }
 struct VolumeTestSink {

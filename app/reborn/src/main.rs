@@ -422,6 +422,8 @@ struct Runtime {
     /// Wi-Fi was blocked at runtime by that policy and must be restored on wake.
     wifi_idle_off: bool,
     wifi_idle_failed: bool,
+    /// The stream now loaded plays on the experimental 24-bit sink (Wi-Fi is held off).
+    hires_sink: bool,
 }
 
 fn sleep_control_allowed(command: &Command) -> bool {
@@ -561,8 +563,15 @@ fn run_sink_reconfiguration<P>(
 /// give its spec: the wired plan runs each source at its family's rate (44.1
 /// or 48 kHz, both from the DAC's crystal, #52), so a track of the open
 /// sink's family plays on in it and one of the other family reopens it.
-fn keeps_wired_sink(kept: &reborn_audio::SinkSpec, output: &AudioOutput, source_rate: u32) -> bool {
-    matches!(output, AudioOutput::Wired) && kept.output == *output && kept.fits_source(source_rate)
+fn keeps_wired_sink(
+    kept: &reborn_audio::SinkSpec,
+    output: &AudioOutput,
+    source_rate: u32,
+    source_bits: u32,
+) -> bool {
+    matches!(output, AudioOutput::Wired)
+        && kept.output == *output
+        && kept.fits_track(source_rate, source_bits)
 }
 
 /// The kept Bluetooth sink plays the next stream (a station or a song) while

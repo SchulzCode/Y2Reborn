@@ -552,6 +552,19 @@ fn output(ui: &Ui, m: &AppModel) -> Page {
     rows.push(
         row("DAC Filter", "dac_filter", m.settings.dac_filter.label()).with_kind(RowKind::Chevron),
     );
+    // Experimental 24-bit playback, where the platform offers it. Turning it on asks first
+    // (Wi-Fi stays off while it plays); turning it off does not.
+    if m.platform.hires_available {
+        let on = m.settings.hires_output;
+        rows.push(
+            row(
+                "24-bit Playback",
+                if on { "hires_off" } else { "confirm:hires" },
+                "Experimental",
+            )
+            .with_kind(RowKind::Toggle(on)),
+        );
+    }
     Page::rows(rows)
 }
 

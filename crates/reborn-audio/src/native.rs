@@ -286,20 +286,59 @@ impl AlsaSink {
         log: Observer,
         id: u64,
     ) -> Result<(SinkSpec, Parameters), String> {
-        Self::plan_for(output, crate::WIRED_RATE, log, id)
+        Self::plan_for(output, crate::WIRED_RATE, 0, false, log, id)
     }
-    /// The wired sink for a source at `source_rate`: at its family's rate (`wired_rate`; the
-    /// decoder converts the rest). A kernel that refuses 48 kHz (44.1 kHz only before Y2Linux's
-    /// native 48 kHz) gets 44.1 kHz instead, remembered for the rest of the run.
+    /// The wired sink for a source at `source_rate` and `source_bits` deep (0: unknown): at its
+    /// family's rate (`wired_rate`; the decoder converts the rest). A kernel that refuses 48 kHz
+    /// (44.1 kHz only before Y2Linux's native 48 kHz) gets 44.1 kHz instead, remembered for the
+    /// rest of the run.
+    ///
+    /// With `hires` (the experimental 24-bit output is on), a source deeper than 16 bits gets
+    /// the platform's 24-bit PCM instead, when it offers one at that rate; if that PCM cannot be
+    /// planned the standard sink is planned as if it were off, and the stream plays on it.
     pub fn plan_for(
         output: &AudioOutput,
         source_rate: u32,
+        source_bits: u32,
+        hires: bool,
         log: Observer,
         id: u64,
     ) -> Result<(SinkSpec, Parameters), String> {
         let (device, wired) = output_name(output)?;
         if !wired {
             return Err("Bluetooth sink requires an observed BlueALSA PCM object".into());
+        }
+        let rate = crate::wired_rate(source_rate);
+        let offer = hires
+            .then(reborn_platform::audio_policy::profile)
+            .flatten()
+            .filter(|offer| offer.rates.contains(&rate));
+        if let Some(offer) = offer.as_ref().filter(|_| source_bits > 16) {
+            match Self::plan_named(
+                &offer.device,
+                output.clone(),
+                rate,
+                wired,
+                PcmFormat::S24LE,
+                true,
+                true,
+                None,
+                log.clone(),
+                id,
+            ) {
+                Ok((mut spec, params)) => {
+                    spec.hires_wanted = hires;
+                    return Ok((spec, params));
+                }
+                Err(refused) => log.emit(
+                    Level::Warn,
+                    "alsa",
+                    "hires_plan_failed",
+                    &refused,
+                    Some(id),
+                    json!({"device":offer.device,"rate":rate,"source_bits":source_bits}),
+                ),
+            }
         }
         let plan = |rate| {
             Self::plan_named(
@@ -309,13 +348,13 @@ impl AlsaSink {
                 wired,
                 PcmFormat::S32LE,
                 false,
+                false,
                 None,
                 log.clone(),
                 id,
             )
         };
-        let rate = crate::wired_rate(source_rate);
-        match plan(rate) {
+        let planned = match plan(rate) {
             Err(refused) if rate != crate::WIRED_RATE => {
                 // Only a 44.1 kHz plan that works proves the rate was the problem (not, say,
                 // a busy device).
@@ -333,10 +372,15 @@ impl AlsaSink {
                         "source_rate": source_rate,
                     }),
                 );
-                Ok(planned)
+                planned
             }
-            planned => planned,
-        }
+            planned => planned?,
+        };
+        let (mut spec, params) = planned;
+        // The 24-bit output was on: a deeper source later in the queue belongs on it, so this
+        // sink does not carry that on (`SinkSpec::fits_track`).
+        spec.hires_wanted = hires;
+        Ok((spec, params))
     }
     pub fn plan_bluetooth(
         output: &AudioOutput,
@@ -383,6 +427,8 @@ impl AlsaSink {
             fallback: false,
             fallback_reason: String::new(),
             speaker: false,
+            hires: false,
+            hires_wanted: false,
         };
         spec.validate_bluetooth_observation(pcm)?;
         let params = Parameters {
@@ -417,6 +463,7 @@ impl AlsaSink {
         wired: bool,
         preferred: PcmFormat,
         strict_format: bool,
+        hires: bool,
         observed: Option<&BluetoothPcm>,
         log: Observer,
         id: u64,
@@ -430,7 +477,9 @@ impl AlsaSink {
                 name.as_ptr(),
                 rate,
                 native_format(preferred),
-                i32::from(wired),
+                // 2: the 24-bit PCM, whose formats and rates the caller took from the platform's
+                // offer; 1: the standard wired PCM, held to the audio policy file.
+                if hires { 2 } else { i32::from(wired) },
                 i32::from(strict_format),
                 &mut raw,
             )
@@ -484,6 +533,8 @@ impl AlsaSink {
             fallback: raw.fallback != 0,
             fallback_reason: text(&raw.fallback_reason),
             speaker: false,
+            hires,
+            hires_wanted: false,
         };
         let params = parameters(&raw, Some(&spec))?;
         if let Some(observed) = observed {
@@ -930,6 +981,7 @@ mod format_tests {
                 false,
                 PcmFormat::S16LE,
                 true,
+                false,
                 None,
                 log.clone(),
                 1,
@@ -1000,6 +1052,7 @@ mod format_tests {
             false,
             PcmFormat::S32LE,
             true,
+            false,
             None,
             log.clone(),
             1,

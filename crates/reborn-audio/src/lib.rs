@@ -2,6 +2,9 @@ mod native;
 mod wired_rates;
 pub use native::{initialize_logging, wired_configure, wired_device, wired_epoch, AlsaSink};
 use reborn_core::{AudioOutput, BluetoothPcm, PcmFormat};
+pub use reborn_platform::audio_policy::{
+    available as hires_available, profile as hires_profile, Profile as HiresProfile,
+};
 use serde::Serialize;
 pub use wired_rates::{wired_rate, WIRED_RATE, WIRED_RATE_48K};
 #[derive(Debug, Clone, Serialize, Default)]
@@ -41,6 +44,12 @@ pub struct SinkSpec {
     /// Wired: the internal speaker instead of the headphone jack (#28). The
     /// kernel routes the DAC to the amplifier while its Speaker pin is on.
     pub speaker: bool,
+    /// Wired: this sink is the experimental 24-bit PCM (`hires`), not the standard one.
+    pub hires: bool,
+    /// Wired: the plan was made with the 24-bit output on and offered, so a source deeper than
+    /// 16 bits belongs on it and any other source on the standard sink (a gapless join and a
+    /// kept sink check this through `fits_track`).
+    pub hires_wanted: bool,
 }
 impl SinkSpec {
     pub fn validate_bluetooth_observation(&self, pcm: &BluetoothPcm) -> Result<(), String> {
@@ -77,6 +86,12 @@ impl SinkSpec {
     /// is the source family's (`wired_rate`). A kept sink and a gapless join need this.
     pub fn fits_source(&self, source_rate: u32) -> bool {
         !matches!(self.output, AudioOutput::Wired) || self.rate == wired_rate(source_rate)
+    }
+    /// `fits_source`, and the sink is the kind this source's depth calls for: with the 24-bit
+    /// output on, a source deeper than 16 bits plays on it and every other source does not.
+    /// `source_bits` is 0 where the depth is unknown (a lossy codec, a station).
+    pub fn fits_track(&self, source_rate: u32, source_bits: u32) -> bool {
+        self.fits_source(source_rate) && (!self.hires_wanted || self.hires == (source_bits > 16))
     }
 }
 
@@ -119,6 +134,8 @@ mod bluetooth_contract_tests {
             fallback: false,
             fallback_reason: String::new(),
             speaker: false,
+            hires: false,
+            hires_wanted: false,
         }
     }
 

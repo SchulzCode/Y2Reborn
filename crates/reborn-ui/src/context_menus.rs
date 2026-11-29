@@ -121,6 +121,7 @@ impl Ui {
                         Effect::Platform(PlatformTask::ReportEnable(key == "confirm"))
                     }
                     ConfirmAction::LoudVolume => Effect::AllowLoudVolume,
+                    ConfirmAction::HiresOutput => Effect::SetHiresOutput(true),
                     ConfirmAction::KeepButtons => Effect::None,
                 }
             }

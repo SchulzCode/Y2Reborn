@@ -121,6 +121,8 @@ fn bluetooth() -> SinkSpec {
         fallback: false,
         fallback_reason: String::new(),
         speaker: false,
+        hires: false,
+        hires_wanted: false,
     }
 }
 fn fixture(name: &str) -> Track {

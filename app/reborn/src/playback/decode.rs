@@ -163,6 +163,27 @@ impl DecodeWorker {
                     job.dsp.clone(),
                     job.cancel.clone(),
                 ) {
+                    // With the 24-bit output on, a song's depth picks the sink: the job ends
+                    // with this song and the next start plans the other one.
+                    Ok(next)
+                        if !job
+                            .spec
+                            .fits_track(track.sample_rate, next.metadata.source_bits) =>
+                    {
+                        dl.emit(
+                            Level::Info,
+                            "playback",
+                            "next_track_other_sink",
+                            "the next song plays on the other wired sink after this one",
+                            Some(job.id),
+                            json!({
+                                "track_id": track.id,
+                                "source_bits": next.metadata.source_bits,
+                                "hires_sink": job.spec.hires,
+                            }),
+                        );
+                        return None;
+                    }
                     Ok(next) => {
                         return Some((candidate, next));
                     }

@@ -93,6 +93,17 @@ impl Runtime {
             speed: self.model.book_part().map_or(1.0, |(book, _)| book.speed),
         };
         let source_rate = track.sample_rate;
+        // Experimental 24-bit output: a song deeper than 16 bits goes to the platform's 24-bit
+        // sink, and Wi-Fi is switched off before that stream opens. If the radio daemon will
+        // not do that, the song plays on the standard sink.
+        let mut hires = !radio && self.hires_allowed(speaker);
+        let source_bits = match (&_source, hires) {
+            (Some(source), true) => Self::source_bits(source.path()),
+            _ => 0,
+        };
+        if hires && source_bits > 16 && !self.hires_hold() {
+            hires = false;
+        }
         let request_parts = (
             track,
             entry_id,
@@ -110,13 +121,20 @@ impl Runtime {
         let plan_output = output.clone();
         self.sink_release_started = true;
         let playback = &mut self.playback;
+        let on_hires_sink = std::cell::Cell::new(false);
+        let on_hires_sink_ref = &on_hires_sink;
         run_sink_reconfiguration(
             playback,
             generation,
             |kept| {
                 match bluetooth_pcm.as_ref() {
                     Some(pcm) => keeps_bluetooth_sink(kept, &output, pcm),
-                    None => keeps_wired_sink(kept, &output, source_rate) && kept.speaker == speaker,
+                    None => {
+                        keeps_wired_sink(kept, &output, source_rate, source_bits)
+                            && kept.speaker == speaker
+                            // The 24-bit output was turned on or off since this sink opened.
+                            && kept.hires_wanted == hires
+                    }
                 }
                 .then(|| kept.clone())
             },
@@ -131,6 +149,8 @@ impl Runtime {
                     None => reborn_audio::AlsaSink::plan_for(
                         &plan_output,
                         source_rate,
+                        source_bits,
+                        hires,
                         log.clone(),
                         correlation,
                     ),
@@ -141,6 +161,7 @@ impl Runtime {
                 })
             },
             move |playback, spec| {
+                on_hires_sink_ref.set(spec.hires);
                 let (
                     track,
                     entry_id,
@@ -169,6 +190,11 @@ impl Runtime {
                 })
             },
         )?;
+        // Wi-Fi stays off exactly while the stream is on the 24-bit sink.
+        self.hires_sink = on_hires_sink.get();
+        if !self.hires_sink {
+            self.hires_release();
+        }
         self.loaded_dsp = Some(loaded);
         self.model.generation = generation;
         self.model.playback = PlaybackState::Buffering;

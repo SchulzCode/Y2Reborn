@@ -1,4 +1,5 @@
 pub mod allocation_counts;
+pub mod audio_policy;
 pub mod avrcp;
 pub mod bluetooth;
 pub mod client;

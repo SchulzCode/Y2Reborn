@@ -264,6 +264,7 @@ impl Runtime {
             Effect::SetHpLevel(level) if level == self.model.settings.hp_level => {}
             Effect::SetHpLevel(level) => self.on_set_hp_level(level)?,
             Effect::AllowLoudVolume => self.on_allow_loud_volume()?,
+            Effect::SetHiresOutput(on) => self.on_set_hires_output(on)?,
             Effect::SetDacFilter(filter) => {
                 self.model.settings.dac_filter = filter;
                 self.configure_wired();

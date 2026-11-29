@@ -785,6 +785,7 @@ fn confirm_action(name: &str) -> Option<ConfirmAction> {
         "forget_wifi" => ConfirmAction::ForgetAllWifi,
         "forget_bluetooth" => ConfirmAction::ForgetAllBluetooth,
         "clear_cache" => ConfirmAction::ClearCache,
+        "hires" => ConfirmAction::HiresOutput,
         "update_apply" | "update_cancel" | "update_rollback" | "storage_benchmark"
         | "library_benchmark" | "internal_setup" | "sd_repair" => {
             ConfirmAction::Platform(platform_task(name))
@@ -799,7 +800,10 @@ fn confirm_action(name: &str) -> Option<ConfirmAction> {
 pub(crate) fn confirm_is_danger(action: ConfirmAction) -> bool {
     !matches!(action, ConfirmAction::Platform(task)
         if !matches!(task, PlatformTask::InternalStorageSetup | PlatformTask::SdRepair))
-        && action != ConfirmAction::KeepButtons
+        && !matches!(
+            action,
+            ConfirmAction::KeepButtons | ConfirmAction::HiresOutput
+        )
 }
 
 fn confirm_label(action: ConfirmAction) -> &'static str {
@@ -824,6 +828,7 @@ fn confirm_label(action: ConfirmAction) -> &'static str {
         ConfirmAction::ReportsQuestion => "Send Reports",
         ConfirmAction::LoudVolume => "Raise Volume",
         ConfirmAction::KeepButtons => "Keep",
+        ConfirmAction::HiresOutput => "Turn On",
         ConfirmAction::Platform(_) => "Run",
     }
 }
@@ -903,6 +908,10 @@ fn confirm_copy(action: ConfirmAction) -> (&'static str, &'static str) {
         ConfirmAction::KeepButtons => (
             "Keep These Buttons?",
             "Choose Keep with the new buttons. Otherwise the old ones come back in 15 seconds.",
+        ),
+        ConfirmAction::HiresOutput => (
+            "Turn On 24-bit Playback?",
+            "Experimental. Songs deeper than 16 bits play in full resolution on the headphone jack. While they play, Wi-Fi stays off; it comes back when playback stops. It also uses more battery.",
         ),
         ConfirmAction::LoudVolume => (
             "Raise the Volume?",

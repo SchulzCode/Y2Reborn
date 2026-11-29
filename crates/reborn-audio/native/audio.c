@@ -342,7 +342,9 @@ int rb_alsa_plan(const char *name, unsigned requested_rate,
     unsigned format = candidates[i];
     if (!format)
       continue;
-    if (wired && !wired_profile_allows((int)format, requested_rate)) {
+    /* wired 1: the standard path, held to the audio policy; 2: the 24-bit PCM, whose
+     * format and rates the caller took from the platform's offer. */
+    if (wired == 1 && !wired_profile_allows((int)format, requested_rate)) {
       last = -EOPNOTSUPP;
       continue;
     }

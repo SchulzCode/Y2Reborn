@@ -764,6 +764,8 @@ pub enum ConfirmAction {
     LoudVolume,
     /// A new button layout: kept only when chosen with its own buttons.
     KeepButtons,
+    /// Experimental 24-bit playback: the listener agrees that Wi-Fi stays off while it plays.
+    HiresOutput,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -833,6 +835,8 @@ pub struct PlatformState {
     pub bluetooth_facts: Vec<platform::Fact>,
     /// Whether the panel exposes an adjustable backlight.
     pub brightness_available: bool,
+    /// Whether the platform offers the 24-bit output (Settings > Sound > Output).
+    pub hires_available: bool,
     /// Set while the shutdown/restart transition is being presented.
     pub shutting_down: Option<platform::ShutdownIntent>,
     /// Live progress of a running update download.
@@ -1035,6 +1039,10 @@ pub struct Settings {
     /// Wired DAC interpolation filter.
     #[serde(default)]
     pub dac_filter: DacFilter,
+    /// Experimental: songs deeper than 16 bits play in full 24-bit resolution on the
+    /// headphone jack, with Wi-Fi held off while they do. Off until the listener agrees.
+    #[serde(default)]
+    pub hires_output: bool,
     /// The imported headphone profile (kept when the file is removed).
     #[serde(default)]
     pub eq_profile: Option<eq::EqProfile>,
@@ -1364,6 +1372,7 @@ impl Default for Settings {
             loud_ok: false,
             loud_seconds: 0,
             dac_filter: DacFilter::Fast,
+            hires_output: false,
             eq_profile: None,
             eq_profile_on: false,
             eq_output: None,
@@ -1666,6 +1675,8 @@ pub enum Effect {
     SetHpLevel(HpLevel),
     /// The listener agreed to wired volumes above the safe level.
     AllowLoudVolume,
+    /// Experimental 24-bit playback on (after the agreement) or off.
+    SetHiresOutput(bool),
     SetDacFilter(DacFilter),
     SetBrightness(u8),
     SetCrossfade(u32),

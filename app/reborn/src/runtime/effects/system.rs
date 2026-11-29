@@ -127,6 +127,7 @@ impl Runtime {
             || self.model.settings.eq_enabled
             || self.model.settings.eq_profile_on
             || self.model.settings.hp_level != defaults.hp_level
+            || self.model.settings.hires_output
             || self.model.settings.replay_gain != defaults.replay_gain
             || self.model.settings.crossfade_ms != defaults.crossfade_ms
             || self.model.settings.repeat != defaults.repeat;
