@@ -173,6 +173,20 @@ const HELP: &[Help] = &[
          people hear none. Fast is the usual choice; Slow sounds a little softer; NOS leaves \
          the filter out.",
     ),
+    help(
+        "confirm:hires",
+        "Experimental: songs deeper than 16 bits play in full resolution.",
+        "Songs with more than 16 bits, such as 24-bit FLAC, play in full resolution on the \
+         headphone jack. This is experimental: Wi-Fi stays off while such a song plays, and it \
+         uses more battery. Everything else plays as usual.",
+    ),
+    help(
+        "hires_off",
+        "Experimental: songs deeper than 16 bits play in full resolution.",
+        "Songs with more than 16 bits, such as 24-bit FLAC, play in full resolution on the \
+         headphone jack. This is experimental: Wi-Fi stays off while such a song plays, and it \
+         uses more battery. Everything else plays as usual.",
+    ),
     // ------------------------------------------------------------------ Display & Skin
     help(
         "brightness",
@@ -434,6 +448,7 @@ fn default_label(key: &str) -> Option<String> {
         "speaker" => on_off(d.speaker),
         "hp_level" => d.hp_level.label().to_owned(),
         "dac_filter" => d.dac_filter.label().to_owned(),
+        "confirm:hires" | "hires_off" => on_off(d.hires_output),
         "screen_timeout" => crate::timeout_label(d.screen_timeout_seconds).to_owned(),
         "theme" => "Reborn".to_owned(),
         "smooth_scrolling" => on_off(d.smooth_scrolling),
@@ -483,6 +498,10 @@ pub(crate) fn restore(m: &AppModel, key: &str) -> Option<Effect> {
         "dac_filter" => {
             differs(s.dac_filter == d.dac_filter)?;
             Effect::SetDacFilter(d.dac_filter)
+        }
+        "hires_off" => {
+            differs(s.hires_output == d.hires_output)?;
+            Effect::SetHiresOutput(d.hires_output)
         }
         "screen_timeout" => {
             differs(s.screen_timeout_seconds == d.screen_timeout_seconds)?;
@@ -579,6 +598,7 @@ mod tests {
         ui.bluetooth.codec_choices = vec![CodecPreference::Sbc, CodecPreference::Aac];
         let mut m = AppModel::default();
         m.platform.brightness_available = true;
+        m.platform.hires_available = true;
         let pages: &[(Screen, &str)] = &[
             (Screen::Settings, ""),
             (Screen::SettingsAudio, ""),
