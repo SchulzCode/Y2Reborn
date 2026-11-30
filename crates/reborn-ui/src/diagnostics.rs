@@ -25,6 +25,7 @@ pub fn title(id: &str) -> &'static str {
     match id {
         "health" => "Health",
         "result" => "Latest Result",
+        crate::wheel_test_view::FILTER => "Wheel Test",
         _ => SECTIONS
             .iter()
             .find(|(key, _)| *key == id)
@@ -53,6 +54,8 @@ pub fn root(m: &AppModel) -> Vec<Item> {
             .iter()
             .map(|(id, label)| Item::new(*label, format!("diag:{id}"))),
     );
+    // A debug screen, not a report: the wheel's touch pads, live.
+    rows.push(Item::new("Wheel Test", "diag:wheel_test").with_secondary("The touch pads, live"));
     rows.extend([
         action(
             "Export Diagnostic Report",

@@ -410,6 +410,7 @@ impl Ui {
             // While the seek screen shows, the wheel picks the time and Select confirms it.
             protected: self.scrubbing(m)
                 || button_page
+                || crate::wheel_test_view::shows(m)
                 || keyboard
                 || self.pairing.is_some()
                 || self.alert.is_some()

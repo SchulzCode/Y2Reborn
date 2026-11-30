@@ -74,6 +74,9 @@ fn native_screen(
     match m.screen {
         Screen::Lyrics => crate::lyrics::draw(c, ui, m),
         Screen::WhatsNew => crate::whats_new::draw(c, ui),
+        Screen::DiagnosticSection if crate::wheel_test_view::shows(m) => {
+            crate::wheel_test_view::draw(c, ui, m)
+        }
         Screen::NowPlaying if m.current().is_some_and(Track::is_video) => {
             if let Some(film) = m.current() {
                 crate::views_videos::now_playing(c, ui, m, film);
@@ -145,6 +148,7 @@ fn layout_keys(m: &AppModel, page: Option<&Page>, empty: bool) -> &'static [&'st
     }
     match m.screen {
         Screen::Lyrics | Screen::WhatsNew => &[],
+        Screen::DiagnosticSection if crate::wheel_test_view::shows(m) => &[],
         Screen::NowPlaying if m.current().is_some() => &["now_playing"],
         Screen::Home => &["home", "list"],
         // Customize > Cover Flow: albums and audiobooks alike (8.36).

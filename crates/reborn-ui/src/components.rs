@@ -410,7 +410,7 @@ pub fn wave_progress(
 }
 
 /// One piece of a ribbon: a quad by its corners, coloured at each corner.
-fn ribbon(c: &mut Canvas, corners: [[f32; 2]; 4], colors: [u32; 4]) {
+pub(crate) fn ribbon(c: &mut Canvas, corners: [[f32; 2]; 4], colors: [u32; 4]) {
     let xs = corners.map(|p| p[0]);
     let ys = corners.map(|p| p[1]);
     let (min_x, max_x) = (
