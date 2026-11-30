@@ -72,6 +72,8 @@ Settings                     (a line under the places says what the one in focus
    (Name: the player's Bluetooth name, typed on the keyboard, #217; shown only when the platform tells it)
    (Date & Time: Time Zone › first, then the date and the time)
    (About › Version, tapped seven times: the service menu — Sleep, Storage, Diagnostics, Restart, Power Off)
+   (Diagnostics › Wheel Test: the wheel's 15 touch pads live, as a ring with the mask, the pad centre and the turn;
+    `Screen::DiagnosticSection` with the filter "wheel_test". The wheel controller's test mode is on only while it shows)
 ```
 
 Pages keep their `Screen` and filter from before (Buttons & Wheel is `Screen::Customize` without a filter,

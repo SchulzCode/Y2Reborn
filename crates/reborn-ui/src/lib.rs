@@ -64,6 +64,8 @@ mod views_storage;
 mod views_system;
 pub mod views_videos;
 pub mod whats_new;
+pub mod wheel_test;
+pub mod wheel_test_view;
 
 use reborn_core::{
     platform::{ChargingState, LowBattery, UsbTransfer, WifiProblem},
@@ -481,6 +483,7 @@ pub struct Ui {
     /// Reborn Light: Reborn's own look in light colours (Y2Linux #112, `light`).
     pub light: bool,
     pub whats_new: whats_new::View,
+    pub wheel_test: wheel_test_view::View,
     pub notice: String,
     pub notice_until: Option<Instant>,
     pub wifi: WifiView,

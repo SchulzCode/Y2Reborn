@@ -23,6 +23,7 @@ mod sleep_timer;
 mod video;
 mod views;
 mod volume;
+mod wheel_test;
 use eq_files::*;
 use main_loop::*;
 use outputs::*;
@@ -304,6 +305,8 @@ struct Runtime {
     model: AppModel,
     ui: Ui,
     lyrics: lyrics::Controller,
+    /// The wheel controller's test mode, on only while Wheel Test shows.
+    wheel_test: wheel_test::Controller,
     /// The single owner of platform observation and platform operations.
     platform: Option<client::Client>,
     /// A refresh (not a user operation) is in flight.

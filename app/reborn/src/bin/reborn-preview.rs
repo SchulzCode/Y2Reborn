@@ -2184,6 +2184,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             reborn_core::whats_new::lines(body),
         ));
     });
+    // Diagnostics → Wheel Test: a thumb on pads 4 and 5 that came from pad 2, and the screen with no pad data.
+    case!(
+        "79-wheel-test",
+        at(Screen::DiagnosticSection, "wheel_test"),
+        |ui, _| {
+            for (mask, at) in [(1u16 << 1, 0), (1 << 2, 40), (1 << 3, 80), (0b11 << 4, 120)] {
+                ui.wheel_test.feed(Some(mask), at);
+            }
+        }
+    );
+    case!(
+        "79b-wheel-test-none",
+        at(Screen::DiagnosticSection, "wheel_test"),
+        |ui, _| {
+            ui.wheel_test.set_missing();
+        }
+    );
     case!("10c-songs-play-all", at(Screen::Tracks, ""), |_, m| m
         .navigation
         .focus =
