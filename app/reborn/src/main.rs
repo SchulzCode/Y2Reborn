@@ -996,11 +996,6 @@ fn haptic_tick(
     play_tick(motor, log, |m, now| m.tick(strength, now));
 }
 
-/// The light tick of a thumb touching the wheel pads (Wheel Test), whatever the Haptics setting says.
-fn touch_tick(motor: &mut Option<reborn_platform::haptics::Motor>, log: &Observer) {
-    play_tick(motor, log, reborn_platform::haptics::Motor::touch);
-}
-
 /// Plays one tick with `play`; a motor that fails is dropped.
 fn play_tick(
     motor: &mut Option<reborn_platform::haptics::Motor>,
@@ -1041,6 +1036,9 @@ mod dsp_rise_tests;
 #[cfg(test)]
 #[path = "main_tests/session_recovery_tests.rs"]
 mod session_recovery_tests;
+#[cfg(test)]
+#[path = "main_tests/wheel_contact_tests.rs"]
+mod wheel_contact_tests;
 
 #[cfg(test)]
 #[path = "main_tests/eq_profile_file_tests.rs"]

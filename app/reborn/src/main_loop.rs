@@ -865,10 +865,7 @@ impl MainLoop {
         self.observations(rt);
         self.periodic(rt);
         rt.lyrics_tick();
-        // Wheel Test: a light tick when a thumb touches the pads, whatever the Haptics setting says.
-        if rt.wheel_test_tick() {
-            touch_tick(&mut self.motor, &self.log);
-        }
+        rt.wheel_test_tick(&self.log);
         self.render(rt);
         self.wait(rt);
         ControlFlow::Continue(())

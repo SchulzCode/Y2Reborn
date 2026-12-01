@@ -1,12 +1,52 @@
 //! Wheel Test (Settings → System → Diagnostics): switches the wheel controller's test mode on while the screen is open
 //! and reads the pads under the thumb into it. Nothing else in the player writes to the controller.
 use crate::*;
+use reborn_platform::haptics::{Motor, Player, PAD_DOWN, PAD_UP};
 use reborn_platform::wheel::WheelChip;
 
-/// How often the controller is read while the screen shows (50 times a second).
-pub(crate) const READ_EVERY: Duration = Duration::from_millis(20);
+/// How often the controller is read while the screen shows (125 times a second: the lift click must not lag).
+pub(crate) const READ_EVERY: Duration = Duration::from_millis(8);
 /// A screen with nothing moving is drawn at least this often, so that the count of reads is seen to run.
 const REDRAW_EVERY: Duration = Duration::from_millis(250);
+
+/// Reads of no touch in a row (8 ms each) before a thumb counts as lifted: sliding from one pad to the next may read
+/// nothing for one read.
+const LIFT_AFTER: u8 = 1;
+
+/// What the thumb did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Contact {
+    /// The thumb came down on the pads.
+    Down,
+    /// The thumb left the pads.
+    Up,
+}
+
+/// Tells touch-down from lift out of the reads, one `touched` per read.
+#[derive(Debug, Default)]
+pub(crate) struct Touching {
+    down: bool,
+    empty_reads: u8,
+}
+
+impl Touching {
+    pub(crate) fn read(&mut self, touched: bool) -> Option<Contact> {
+        if touched {
+            self.empty_reads = 0;
+            return (!std::mem::replace(&mut self.down, true)).then_some(Contact::Down);
+        }
+        if !self.down {
+            return None;
+        }
+        self.empty_reads += 1;
+        if self.empty_reads < LIFT_AFTER {
+            return None;
+        }
+        self.down = false;
+        self.empty_reads = 0;
+        Some(Contact::Up)
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Controller {
@@ -17,6 +57,11 @@ pub(crate) struct Controller {
     started: Option<Instant>,
     read: Option<Instant>,
     drawn: Option<Instant>,
+    touching: Touching,
+    /// The motor for the feel of the pads: opened at the first touch, dropped (and so put off) with the screen.
+    feel: Option<Player>,
+    /// The motor did not open or failed in this visit.
+    feel_failed: bool,
 }
 
 impl Controller {
@@ -26,16 +71,17 @@ impl Controller {
     }
 
     /// One pass of the main loop: opens and reads while the screen shows, and puts the controller back (dropping the
-    /// handle does it) as soon as it does not. Returns whether the screen needs drawing and whether a thumb
-    /// just touched the pads.
+    /// handle does it) as soon as it does not. Plays the haptic feel of the thumb coming down on the pads and
+    /// leaving them. Returns whether the screen needs drawing.
     fn tick(
         &mut self,
         model: &AppModel,
         view: &mut reborn_ui::wheel_test_view::View,
-    ) -> (bool, bool) {
+        log: &Observer,
+    ) -> bool {
         if !Self::active(model) {
             *self = Self::default();
-            return (false, false);
+            return false;
         }
         let now = Instant::now();
         let started = *self.started.get_or_insert(now);
@@ -49,24 +95,27 @@ impl Controller {
                 None => {
                     self.failed = true;
                     view.set_missing();
-                    return (true, false);
+                    return true;
                 }
             }
         }
         let Some(chip) = &mut self.chip else {
-            return (false, false);
+            return false;
         };
         if self
             .read
             .is_some_and(|at| now.duration_since(at) < READ_EVERY)
         {
-            return (false, false);
+            return false;
         }
         self.read = Some(now);
         let before = (view.mask(), view.live());
         let mask = chip.sample().filter(|s| s.valid).map(|s| s.mask);
         let millis = now.duration_since(started).as_millis();
         view.feed(mask, u64::try_from(millis).unwrap_or(u64::MAX));
+        if let Some(contact) = self.touching.read(mask.is_some_and(|m| m != 0)) {
+            self.feel(contact, log);
+        }
         let redraw = self
             .drawn
             .is_none_or(|at| now.duration_since(at) >= REDRAW_EVERY);
@@ -74,21 +123,61 @@ impl Controller {
         if changed {
             self.drawn = Some(now);
         }
-        (changed, before.0 == 0 && view.mask() != 0)
+        changed
+    }
+
+    /// The haptic feel of `contact`, whatever the Haptics setting says: this screen is where it is tried.
+    fn feel(&mut self, contact: Contact, log: &Observer) {
+        if self.feel_failed {
+            return;
+        }
+        if self.feel.as_ref().is_some_and(Player::failed) {
+            self.feel = None;
+            self.feel_failed = true;
+            warn_haptics(log, "the motor stopped answering");
+            return;
+        }
+        if self.feel.is_none() {
+            match Motor::open().and_then(Player::spawn) {
+                Ok(player) => self.feel = Some(player),
+                Err(e) => {
+                    self.feel_failed = true;
+                    warn_haptics(log, &e.to_string());
+                    return;
+                }
+            }
+        }
+        if let Some(player) = &self.feel {
+            player.play(match contact {
+                Contact::Down => &PAD_DOWN,
+                Contact::Up => &PAD_UP,
+            });
+        }
     }
 }
 
+fn warn_haptics(log: &Observer, message: &str) {
+    log.emit(
+        Level::Warn,
+        "input",
+        "haptics_failed",
+        message,
+        None,
+        json!({}),
+    );
+}
+
 impl Runtime {
-    /// True when a thumb just touched the pads (the screen's haptic tick).
-    pub(crate) fn wheel_test_tick(&mut self) -> bool {
-        let (draw, touched) = self.wheel_test.tick(&self.model, &mut self.ui.wheel_test);
-        if draw {
+    pub(crate) fn wheel_test_tick(&mut self, log: &Observer) {
+        if self
+            .wheel_test
+            .tick(&self.model, &mut self.ui.wheel_test, log)
+        {
             self.dirty.mark_render();
         }
         // A thumb on the pads is use: the screen does not time out under it, as it does not under a film.
         if Controller::active(&self.model) && self.ui.wheel_test.moving() {
             self.last_activity = Instant::now();
         }
-        touched
     }
 }
