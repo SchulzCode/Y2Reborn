@@ -646,6 +646,29 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn a_song_known_only_by_reference_has_no_cover_until_the_library_fills_it_in() {
+        // The restored queue names its songs by source and path; size, modification time and
+        // the embedded-cover flag arrive with the library. A key made before that finds
+        // nothing, and the same song after it does.
+        let root = std::env::temp_dir().join(format!("reborn-thumbs-ref-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("cache")).unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures");
+        std::fs::copy(fixtures.join("artwork.flac"), root.join("song.flac")).unwrap();
+        let known = fixture_track(&root, "song.flac", 1, true);
+        let reference = Track {
+            id: known.id,
+            source_id: known.source_id.clone(),
+            path: known.path.clone(),
+            ..Default::default()
+        };
+        let mut worker = Worker::spawn().unwrap();
+        assert!(reply(&mut worker, job(&root, &reference, 1)).rgba.is_none());
+        assert!(reply(&mut worker, job(&root, &known, 2)).rgba.is_some());
+        drop(worker);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
     fn removable_mount_and_file_revision_are_part_of_art_identity() {
         let mut t = Track {
             id: 1,

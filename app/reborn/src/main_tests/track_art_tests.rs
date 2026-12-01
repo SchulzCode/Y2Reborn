@@ -48,6 +48,52 @@ fn the_restored_song_is_asked_again_when_the_sd_card_mounts_after_the_first_requ
     assert!(ask(&model, true, &mut asked).is_none());
 }
 
+/// What a start really has: the saved session names the song by reference only, and the library
+/// fills in its size, tags and cover flag once it is known (`rehydrate_queue`).
+fn session_restored() -> (AppModel, Track) {
+    let song = Track {
+        id: 760,
+        source_id: "sd".into(),
+        path: "/media/sd/Music/A/B/01 Song.mp3".into(),
+        filename: "01 Song.mp3".into(),
+        album: "Album".into(),
+        artist: "Artist".into(),
+        size: 4_321_000,
+        mtime: 1_700_000_000_000_000_000,
+        artwork: true,
+        ..Default::default()
+    };
+    let saved = AppModel {
+        queue: vec![song.clone()],
+        queue_entry_ids: vec![QueueEntryId(1)],
+        playback: PlaybackState::Paused,
+        ..Default::default()
+    };
+    let mut model: AppModel = serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap();
+    model.playback = PlaybackState::Paused;
+    (model, song)
+}
+
+#[test]
+fn the_restored_song_is_asked_for_once_the_library_has_filled_it_in() {
+    let (mut model, song) = session_restored();
+    let mut asked = None;
+    // The first pass of the main loop runs before the library's answer: the queue holds a
+    // reference with no size or cover flag, which no cover can be read for.
+    assert_eq!(model.queue[0].size, 0, "a reference, not the song");
+    assert!(
+        ask(&model, false, &mut asked).is_none(),
+        "not asked for a song that is only a reference"
+    );
+    assert_eq!(asked, None, "and not counted as asked");
+    // The library answers; the next pass asks, for the whole song.
+    model.library.tracks = vec![song.clone()];
+    model.rehydrate_queue();
+    let job = ask(&model, false, &mut asked).expect("the song is known now");
+    assert_eq!(job.thumb, restored_key(&song));
+    assert!(ask(&model, false, &mut asked).is_none(), "once");
+}
+
 #[test]
 fn the_picture_is_not_asked_for_when_something_else_shows_or_will_show_it() {
     let mut asked = None;
