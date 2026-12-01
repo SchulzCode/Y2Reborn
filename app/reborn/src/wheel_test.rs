@@ -26,11 +26,16 @@ impl Controller {
     }
 
     /// One pass of the main loop: opens and reads while the screen shows, and puts the controller back (dropping the
-    /// handle does it) as soon as it does not. True when the screen needs drawing.
-    fn tick(&mut self, model: &AppModel, view: &mut reborn_ui::wheel_test_view::View) -> bool {
+    /// handle does it) as soon as it does not. Returns whether the screen needs drawing and whether a thumb
+    /// just touched the pads.
+    fn tick(
+        &mut self,
+        model: &AppModel,
+        view: &mut reborn_ui::wheel_test_view::View,
+    ) -> (bool, bool) {
         if !Self::active(model) {
             *self = Self::default();
-            return false;
+            return (false, false);
         }
         let now = Instant::now();
         let started = *self.started.get_or_insert(now);
@@ -44,18 +49,18 @@ impl Controller {
                 None => {
                     self.failed = true;
                     view.set_missing();
-                    return true;
+                    return (true, false);
                 }
             }
         }
         let Some(chip) = &mut self.chip else {
-            return false;
+            return (false, false);
         };
         if self
             .read
             .is_some_and(|at| now.duration_since(at) < READ_EVERY)
         {
-            return false;
+            return (false, false);
         }
         self.read = Some(now);
         let before = (view.mask(), view.live());
@@ -69,18 +74,21 @@ impl Controller {
         if changed {
             self.drawn = Some(now);
         }
-        changed
+        (changed, before.0 == 0 && view.mask() != 0)
     }
 }
 
 impl Runtime {
-    pub(crate) fn wheel_test_tick(&mut self) {
-        if self.wheel_test.tick(&self.model, &mut self.ui.wheel_test) {
+    /// True when a thumb just touched the pads (the screen's haptic tick).
+    pub(crate) fn wheel_test_tick(&mut self) -> bool {
+        let (draw, touched) = self.wheel_test.tick(&self.model, &mut self.ui.wheel_test);
+        if draw {
             self.dirty.mark_render();
         }
         // A thumb on the pads is use: the screen does not time out under it, as it does not under a film.
         if Controller::active(&self.model) && self.ui.wheel_test.moving() {
             self.last_activity = Instant::now();
         }
+        touched
     }
 }
