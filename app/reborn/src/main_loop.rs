@@ -868,10 +868,7 @@ impl MainLoop {
         self.observations(rt);
         self.periodic(rt);
         rt.lyrics_tick();
-        // Wheel Test: a light tick when a thumb touches the pads, whatever the Haptics setting says.
-        if rt.wheel_test_tick() {
-            touch_tick(&mut self.motor, &self.log);
-        }
+        rt.wheel_test_tick(&self.log);
         self.render(rt);
         self.wait(rt);
         ControlFlow::Continue(())
@@ -1381,7 +1378,10 @@ impl MainLoop {
                     rt.model.playback,
                     PlaybackState::Playing | PlaybackState::Buffering
                 );
-                if wheel_clicks(lit, event.input, rt.model.settings.wheel_click, playing) {
+                // In test mode the driver's step keys are stale ones: Wheel Test makes no click of them.
+                if !rt.wheel_test_live()
+                    && wheel_clicks(lit, event.input, rt.model.settings.wheel_click, playing)
+                {
                     rt.wheel_click();
                 }
                 if let Some((_, _, _, events)) = &mut self.monitor {
@@ -2284,8 +2284,8 @@ impl MainLoop {
         } else {
             interval
         };
-        // Wheel Test reads the controller fifty times a second.
-        let interval = if wheel_test::Controller::active(&rt.model) {
+        // Wheel Test reads the controller every `READ_EVERY`.
+        let interval = if rt.wheel_test_polls() {
             interval.min(wheel_test::READ_EVERY)
         } else {
             interval

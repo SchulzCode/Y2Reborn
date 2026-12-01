@@ -10,6 +10,10 @@ use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::io::AsRawFd;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use reborn_core::Haptics;
@@ -21,10 +25,6 @@ const FF_RUMBLE: u16 = 0x50;
 /// `config_virtualKeyVibePattern` = 60 ms at the stock 2.8 V). Shorter
 /// wheel-step ticks felt buzzy on the owner's player (2026-10-27).
 pub const TICK_MS: u16 = 60;
-/// The tick of a thumb touching the wheel pads (Wheel Test): a light one, 40 ms at about 1.86 V, picked by feel on the
-/// owner's player (2026-12-01). It does not follow the Haptics setting: the screen is a test.
-pub const TOUCH_MAGNITUDE: u16 = 0x1000;
-pub const TOUCH_MS: u16 = 40;
 /// A press during a running tick is dropped instead of extending it.
 pub const MIN_GAP: Duration = Duration::from_millis(TICK_MS as u64);
 
@@ -93,25 +93,40 @@ impl Motor {
         }
     }
 
-    /// Play the light tick of a thumb touching the wheel pads, whatever the Haptics setting says.
-    pub fn touch(&mut self, now: Instant) -> io::Result<bool> {
-        self.play(TOUCH_MAGNITUDE, TOUCH_MS, now)
-    }
-
     /// One rumble of `mag` for `ms`, unless one is still running.
     fn play(&mut self, mag: u16, ms: u16, now: Instant) -> io::Result<bool> {
         if !due(self.last, now) {
             return Ok(false);
         }
+        self.fire(mag, ms)?;
+        self.last = Some(now);
+        Ok(true)
+    }
+
+    /// Start a rumble of `mag` that the kernel ends after `ms` at the latest (no check of the gap since the last one).
+    fn fire(&mut self, mag: u16, ms: u16) -> io::Result<()> {
         let id = match self.effect {
             Some((id, m, l)) if (m, l) == (mag, ms) => id,
             other => self.upload(other.map(|(id, _, _)| id), mag, ms)?,
         };
+        self.write_event(id, 1)
+    }
+
+    /// End the running rumble now; nothing plays, nothing to end.
+    fn stop(&mut self) -> io::Result<()> {
+        match self.effect {
+            Some((id, _, _)) => self.write_event(id, 0),
+            None => Ok(()),
+        }
+    }
+
+    /// The force-feedback event `value` (1 plays, 0 stops) for effect `id`.
+    fn write_event(&mut self, id: i16, value: i32) -> io::Result<()> {
         // SAFETY: input_event is plain data; all-zero is a valid value.
         let mut event: libc::input_event = unsafe { std::mem::zeroed() };
         event.type_ = EV_FF;
         event.code = id as u16;
-        event.value = 1;
+        event.value = value;
         // SAFETY: the bytes of a fully initialized repr(C) struct.
         let bytes = unsafe {
             std::slice::from_raw_parts(
@@ -119,9 +134,7 @@ impl Motor {
                 std::mem::size_of::<libc::input_event>(),
             )
         };
-        self.file.write_all(bytes)?;
-        self.last = Some(now);
-        Ok(true)
+        self.file.write_all(bytes)
     }
 
     /// Upload the rumble (a new one, or replace `id`) and return its id.
@@ -150,6 +163,122 @@ impl Motor {
     }
 }
 
+/// One step of a feel: the motor at `mag` for `ms`; a magnitude of 0 is a pause.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Segment {
+    pub mag: u16,
+    pub ms: u16,
+}
+
+/// The kernel ends a rumble this long after its segment at the latest, in case the player thread is held up.
+const FIRE_MARGIN_MS: u16 = 100;
+
+/// A thumb coming down on the wheel pads (Wheel Test): 2.8 V for 55 ms. Picked by feel on the owner's player
+/// (2026-12-01). The kernel timer runs at 100 Hz, so the motor is ended from a thread, not by the effect's length.
+pub const PAD_DOWN: [Segment; 1] = [Segment {
+    mag: 0xffff,
+    ms: 55,
+}];
+/// A thumb leaving the pads: a short burst, 2.8 V for 22 ms, so that it is felt as soon as the motor can spin up.
+pub const PAD_UP: [Segment; 1] = [Segment {
+    mag: 0xffff,
+    ms: 22,
+}];
+
+enum Command {
+    Play(&'static [Segment]),
+}
+
+/// How a pattern ended.
+enum Ended {
+    /// It ran out (or hit the cap).
+    Done,
+    /// A new command cut it short.
+    Cut(Command),
+    /// The player was dropped.
+    Closed,
+    /// The motor failed.
+    Failed,
+}
+
+/// Plays patterns on the motor from a thread of its own, so a slow frame in the main loop cannot smear a pulse of a few
+/// milliseconds. Dropping it stops the motor.
+pub struct Player {
+    commands: Sender<Command>,
+    failed: Arc<AtomicBool>,
+}
+
+impl Player {
+    pub fn spawn(motor: Motor) -> io::Result<Self> {
+        let (commands, inbox) = mpsc::channel();
+        let failed = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&failed);
+        thread::Builder::new()
+            .name("haptics".into())
+            .spawn(move || run(motor, &inbox, &flag))?;
+        Ok(Self { commands, failed })
+    }
+
+    /// Plays `steps` now; what played before stops.
+    pub fn play(&self, steps: &'static [Segment]) {
+        let _ = self.commands.send(Command::Play(steps));
+    }
+
+    /// The motor failed (the thread has ended): drop this player.
+    pub fn failed(&self) -> bool {
+        self.failed.load(Ordering::Relaxed)
+    }
+}
+
+/// The player's thread: waits for a command, plays it, and puts the motor off whatever happens.
+fn run(mut motor: Motor, inbox: &Receiver<Command>, failed: &AtomicBool) {
+    let mut next = None;
+    loop {
+        let command = match next.take() {
+            Some(command) => command,
+            None => match inbox.recv() {
+                Ok(command) => command,
+                Err(_) => break,
+            },
+        };
+        let Command::Play(steps) = command;
+        match play_steps(&mut motor, steps, inbox) {
+            Ended::Done => {}
+            Ended::Cut(command) => next = Some(command),
+            Ended::Closed => break,
+            Ended::Failed => {
+                failed.store(true, Ordering::Relaxed);
+                break;
+            }
+        }
+    }
+    let _ = motor.stop();
+}
+
+/// One feel: each segment switches the motor on and, after its time, off again; a command that arrives in the
+/// meantime ends it.
+fn play_steps(motor: &mut Motor, steps: &[Segment], inbox: &Receiver<Command>) -> Ended {
+    for segment in steps {
+        if segment.mag > 0
+            && motor
+                .fire(segment.mag, segment.ms.saturating_add(FIRE_MARGIN_MS))
+                .is_err()
+        {
+            return Ended::Failed;
+        }
+        let waited = inbox.recv_timeout(Duration::from_millis(u64::from(segment.ms)));
+        if segment.mag > 0 && motor.stop().is_err() {
+            return Ended::Failed;
+        }
+        match waited {
+            Err(RecvTimeoutError::Timeout) => {}
+            Ok(command) => return Ended::Cut(command),
+            Err(RecvTimeoutError::Disconnected) => return Ended::Closed,
+        }
+    }
+    Ended::Done
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,10 +294,14 @@ mod tests {
     }
 
     #[test]
-    fn the_touch_tick_is_a_short_light_one() {
-        let volts = |m: u16| 1.8 + f64::from(m) / 65536.0;
-        assert!(volts(TOUCH_MAGNITUDE) > 1.8 && volts(TOUCH_MAGNITUDE) < 2.0);
-        const { assert!(TOUCH_MS < TICK_MS) };
+    fn the_pad_feel_is_short_and_ends_before_the_next_touch_could() {
+        for steps in [&PAD_DOWN[..], &PAD_UP[..]] {
+            let total: u32 = steps.iter().map(|s| u32::from(s.ms)).sum();
+            assert!(total > 0 && total <= u32::from(TICK_MS));
+            assert!(steps.iter().all(|s| s.mag > 0));
+        }
+        // The lift is the shorter of the two: it must be felt close to the finger leaving.
+        assert!(PAD_UP[0].ms < PAD_DOWN[0].ms);
     }
 
     #[test]
