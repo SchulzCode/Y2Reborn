@@ -993,8 +993,22 @@ fn haptic_tick(
     strength: reborn_core::Haptics,
     log: &Observer,
 ) {
+    play_tick(motor, log, |m, now| m.tick(strength, now));
+}
+
+/// The light tick of a thumb touching the wheel pads (Wheel Test), whatever the Haptics setting says.
+fn touch_tick(motor: &mut Option<reborn_platform::haptics::Motor>, log: &Observer) {
+    play_tick(motor, log, reborn_platform::haptics::Motor::touch);
+}
+
+/// Plays one tick with `play`; a motor that fails is dropped.
+fn play_tick(
+    motor: &mut Option<reborn_platform::haptics::Motor>,
+    log: &Observer,
+    play: impl FnOnce(&mut reborn_platform::haptics::Motor, Instant) -> std::io::Result<bool>,
+) {
     if let Some(m) = motor {
-        if let Err(e) = m.tick(strength, Instant::now()) {
+        if let Err(e) = play(m, Instant::now()) {
             log.emit(
                 Level::Warn,
                 "input",
