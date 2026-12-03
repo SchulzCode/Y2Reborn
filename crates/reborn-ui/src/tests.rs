@@ -2044,6 +2044,7 @@ fn settings_has_eight_places_and_each_setting_has_one_home() {
         [
             "Buttons",
             "Hold Time",
+            "Fast Scrolling",
             "Wheel Click",
             "Haptics",
             "Lists Wrap Around"
@@ -2064,6 +2065,44 @@ fn settings_has_eight_places_and_each_setting_has_one_home() {
         Effect::SetHaptics(reborn_core::Haptics::Light)
     );
     ui.model_action(&mut m, Action::Back);
+    // #256, #171: Fast Scrolling, two slider cards and a switch; the wheel moves a card live.
+    assert_eq!(row(&ui, &m, "customize:fast_scrolling").secondary, "Normal");
+    select_key(&mut ui, &mut m, "customize:fast_scrolling");
+    assert_eq!(
+        crate::screens::screen_title(&m),
+        "Buttons & Wheel › Fast Scrolling"
+    );
+    assert_eq!(
+        labels(&ui, &m),
+        ["Letters Start", "Letters Stay", "Letters in Album Views"]
+    );
+    assert_eq!(row(&ui, &m, "letters_stay").secondary, "0.7 s");
+    m.navigation.focus = 1;
+    assert!(hint(&ui, &m).contains("letter stays"));
+    ui.model_action(&mut m, Action::Select);
+    for _ in 0..2 {
+        // The runtime applies the effect; the card follows the saved setting.
+        let Effect::SetFastScroll(f) = ui.model_action(&mut m, Action::WheelClockwise(1)) else {
+            panic!("the card follows the wheel")
+        };
+        m.settings.fast_scroll = f;
+    }
+    assert_eq!(row(&ui, &m, "letters_stay").secondary, "0.9 s");
+    assert_eq!(
+        m.navigation.focus, 1,
+        "the wheel moved the card, not the focus"
+    );
+    ui.model_action(&mut m, Action::Select);
+    ui.model_action(&mut m, Action::WheelClockwise(1));
+    assert_eq!(
+        m.navigation.focus, 2,
+        "after Select the wheel moves the focus again"
+    );
+    ui.model_action(&mut m, Action::Back);
+    assert_eq!(
+        row(&ui, &m, "customize:fast_scrolling").secondary,
+        "Changed"
+    );
     // Three choices: a picker that opens on the current one and explains it.
     assert_eq!(row(&ui, &m, "choose:wrap_around").secondary, "Menus Only");
     select_key(&mut ui, &mut m, "choose:wrap_around");
@@ -9347,6 +9386,47 @@ fn fast_scrolling_steps_by_letter_and_lingers() {
     ui.fast_scroll_until = Some(Instant::now() - Duration::from_millis(1));
     ui.model_action(&mut m, Action::WheelCounterClockwise(1));
     assert_eq!(m.navigation.focus, 60, "one row after the linger");
+}
+
+#[test]
+fn fast_scrolling_settings_set_the_linger_and_albums_without_letters() {
+    // Y2Reborn #256: Letters Stay sets how long the letter lingers.
+    let mut ui = radios();
+    let mut m = app(Screen::Tracks);
+    m.library.tracks = lettered_library();
+    m.settings.fast_scroll.letters_stay_ms = 1_500;
+    ui.invalidate_catalog();
+    let before = Instant::now();
+    ui.model_action(&mut m, Action::WheelClockwise(3));
+    let lingers = ui.fast_scroll_until.unwrap() - before;
+    assert!(lingers >= Duration::from_millis(1_500) && lingers < Duration::from_millis(1_700));
+
+    // #171: Letters in Album Views off: a spin through Albums moves two albums, no letter.
+    let mut m = app(Screen::Albums);
+    m.library.tracks = lettered_library()
+        .into_iter()
+        .map(|t| Track {
+            album: format!("{} album", t.title),
+            ..t
+        })
+        .collect();
+    m.settings.fast_scroll.album_views = false;
+    ui.fast_scroll_until = None;
+    ui.invalidate_catalog();
+    let tracks = m.library.tracks.clone();
+    let start = m.navigation.focus;
+    ui.model_action(&mut m, Action::WheelClockwise(4));
+    assert_eq!(m.navigation.focus, start + 2, "two albums at most");
+    assert_eq!(ui.row_letter(&m, &tracks, m.navigation.focus), None);
+    ui.model_action(&mut m, Action::WheelClockwise(1));
+    assert_eq!(m.navigation.focus, start + 3, "then a row, not a letter");
+    // On, as it came: the same spin brings the letters.
+    m.settings.fast_scroll.album_views = true;
+    ui.fast_scroll_until = None;
+    let start = m.navigation.focus;
+    ui.model_action(&mut m, Action::WheelClockwise(4));
+    assert_eq!(m.navigation.focus, start + 4);
+    assert!(ui.row_letter(&m, &tracks, m.navigation.focus).is_some());
 }
 
 #[test]

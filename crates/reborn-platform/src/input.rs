@@ -27,18 +27,33 @@ pub const WHEEL_DUPLICATE_US: u64 = 8_000;
 pub const WHEEL_RESET_US: u64 = 220_000;
 /// Detents of one sustained rotation before any acceleration is considered.
 pub const WHEEL_ACCELERATION_AFTER: u32 = 4;
+/// The spin that suggests 3 or 4 steps (the UI's letters), as it came: six detents smoothed
+/// under 70 ms apart. Settings > Buttons & Wheel > Fast Scrolling > Letters Start moves it.
+pub const LETTER_GATE: (u64, u32) = (70_000, 6);
 
 /// Deliberate, cadence-based wheel acceleration over kernel event timestamps.
 ///
 /// One isolated detent is always one step. Acceleration needs a sustained,
 /// same-direction rotation and is forgotten after a pause or reversal. The UI
 /// decides per context whether the suggested step count is used at all.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct WheelCadence {
     last: Option<(bool, u64)>,
     streak: u32,
     /// Smoothed detent interval of the current rotation, microseconds.
     interval_us: u64,
+    /// The spin (interval at most, detents at least) before 3 or 4 steps are suggested.
+    gate: (u64, u32),
+}
+impl Default for WheelCadence {
+    fn default() -> Self {
+        Self {
+            last: None,
+            streak: 0,
+            interval_us: 0,
+            gate: LETTER_GATE,
+        }
+    }
 }
 impl WheelCadence {
     /// Returns `None` for a duplicate record, otherwise the step suggestion.
@@ -77,15 +92,21 @@ impl WheelCadence {
         if self.streak < WHEEL_ACCELERATION_AFTER {
             return 1;
         }
+        let (gate_us, gate_streak) = self.gate;
+        let spun = self.interval_us <= gate_us && self.streak >= gate_streak;
         match self.interval_us {
-            0..=45_000 if self.streak >= 10 => 4,
-            0..=70_000 if self.streak >= 6 => 3,
+            // The fastest step comes only past the gate, so a harder gate also holds it back.
+            0..=45_000 if spun && self.streak >= 10 => 4,
+            _ if spun => 3,
             0..=110_000 => 2,
             _ => 1,
         }
     }
     pub fn reset(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            gate: self.gate,
+            ..Self::default()
+        };
     }
 }
 
@@ -235,6 +256,8 @@ pub struct InputManager {
     epoch: Instant,
     /// How long a press of a button other than Power must last to be a hold (Customize > Buttons).
     hold: Duration,
+    /// The spin that suggests letters (Fast Scrolling > Letters Start).
+    letter_gate: (u64, u32),
 }
 
 impl InputManager {
@@ -297,6 +320,7 @@ impl InputManager {
             dropping: HashSet::new(),
             epoch: Instant::now(),
             hold: LONG_PRESS,
+            letter_gate: LETTER_GATE,
         }
     }
 
@@ -311,6 +335,7 @@ impl InputManager {
             dropping: HashSet::new(),
             epoch: Instant::now(),
             hold: LONG_PRESS,
+            letter_gate: LETTER_GATE,
         }
     }
 
@@ -330,6 +355,11 @@ impl InputManager {
     /// The hold time of every button but Power, whose hold stays the one people know.
     pub fn set_hold(&mut self, hold: Duration) {
         self.hold = hold;
+    }
+
+    /// The spin (smoothed interval at most, detents at least) that suggests letters.
+    pub fn set_letter_gate(&mut self, gate: (u64, u32)) {
+        self.letter_gate = gate;
     }
 
     fn hold_for(&self, control: PhysicalControl) -> Duration {
@@ -667,6 +697,7 @@ impl InputManager {
             let at_us = stamp_us
                 .unwrap_or_else(|| now.saturating_duration_since(self.epoch).as_micros() as u64);
             let cadence = self.wheel.entry(identity.to_owned()).or_default();
+            cadence.gate = self.letter_gate;
             let steps = if stamp_us.is_none() {
                 // Receipt time cannot distinguish separate queued detents.
                 cadence.reset();
@@ -2102,6 +2133,37 @@ mod tests {
             "a failed initial open is retried on rescan"
         );
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn the_letter_gate_decides_when_a_spin_suggests_letters() {
+        // Eight detents 60 ms apart: past the gate as it came (70 ms, six detents).
+        let spin = |gate| {
+            let mut cadence = WheelCadence {
+                gate,
+                ..WheelCadence::default()
+            };
+            (0..8)
+                .filter_map(|i| cadence.detent(true, i * 60_000))
+                .max()
+                .unwrap()
+        };
+        assert_eq!(spin(LETTER_GATE), 3);
+        // Harder (52 ms, eight detents): rows only. Easier (110 ms, four): letters.
+        assert_eq!(spin((52_000, 8)), 2);
+        assert_eq!(spin((110_000, 4)), 3);
+        // A hard gate holds back the fastest step too.
+        let mut cadence = WheelCadence {
+            gate: (30_000, 10),
+            ..WheelCadence::default()
+        };
+        let most = (0..12)
+            .filter_map(|i| cadence.detent(true, i * 40_000))
+            .max()
+            .unwrap();
+        assert_eq!(most, 2);
+        cadence.reset();
+        assert_eq!(cadence.gate, (30_000, 10), "a pause keeps the setting");
     }
 
     #[test]

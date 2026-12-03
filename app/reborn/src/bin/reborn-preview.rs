@@ -2085,6 +2085,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             m.navigation.focus = 1;
         }
     );
+    // #256, #171: Fast Scrolling's two slider cards and its switch.
+    case!(
+        "51fa-fast-scrolling",
+        at(Screen::Customize, "fast_scrolling"),
+        |_, m| {
+            m.navigation.focus = 1;
+            m.settings.fast_scroll.letters_stay_ms = 1_200;
+        }
+    );
+    case!(
+        "51fb-fast-scrolling-albums",
+        at(Screen::Customize, "fast_scrolling"),
+        |_, m| {
+            m.navigation.focus = 2;
+            m.settings.fast_scroll.letters_start = 5;
+            m.settings.fast_scroll.album_views = false;
+        }
+    );
     cases.extend(preview_buttons::cases(at));
     case!("51i-system", at(Screen::Update, ""));
     case!("51j-library", at(Screen::SettingsLibrary, ""));

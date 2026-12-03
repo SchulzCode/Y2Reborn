@@ -50,6 +50,9 @@ pub fn screen(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interacti
         Screen::SettingsLibrary if !ui.share.address.is_empty() => {
             share_code(c, ui, &page, focus, interactive)
         }
+        Screen::Customize if m.navigation.filter == crate::fast_scrolling::FAST_SCROLLING => {
+            crate::fast_scrolling::draw(c, ui, m, &page, focus, interactive)
+        }
         Screen::Customize if crate::buttons_page::face(m).is_some() => {
             crate::views_buttons::face(c, ui, m, &page, focus, interactive)
         }
@@ -816,50 +819,83 @@ fn line(c: &mut Canvas, x0: f32, y0: f32, x1: f32, y1: f32, tint: u32) {
 }
 
 fn display(c: &mut Canvas, ui: &Ui, m: &AppModel, page: &Page, focus: usize, interactive: bool) {
-    let mut index = 0;
+    let mut cards = 0;
     let mut y = 38.;
     // The brightness card stays; the rows under it scroll as every list
     // (8.37: the card vanished once the focus passed the rows under it).
     if m.platform.brightness_available {
-        components::card(c, 10., y, WIDTH - 20., 78.);
-        if interactive && focus == 0 {
-            components::focus_row(c, 14., y + 4., WIDTH - 28., 70.);
-        }
-        c.text_mid(28., y + 24., 250., "Brightness", Face::S15, color::TEXT);
-        // While the wheel adjusts it (Select on the card), the value and bar take the accent.
-        let (value, bar) = if ui.adjusting_brightness {
-            (ui.accent(), ui.accent())
-        } else {
-            (color::MUTED, color::TEXT)
-        };
-        c.text_mid_right(
-            WIDTH - 28.,
-            y + 24.,
-            &format!("{}%", m.settings.brightness),
-            Face::R11,
-            value,
-        );
-        components::slider(
+        slider_card(
             c,
-            28.,
-            y + 54.,
-            WIDTH - 56.,
-            f32::from(m.settings.brightness) / 100.,
-            bar,
-            true,
+            ui,
+            y,
+            SliderCard {
+                label: "Brightness",
+                value: &format!("{}%", m.settings.brightness),
+                fraction: f32::from(m.settings.brightness) / 100.,
+                focused: interactive && focus == 0,
+                adjusting: ui.adjusting_brightness,
+            },
         );
-        index = 1;
+        cards = 1;
         y += 92.;
     }
-    let rows = page.rows.len().saturating_sub(index);
+    rows_under_cards(c, ui, m, page, focus, interactive, (cards, y));
+}
+
+/// A setting's card with a slider (Brightness, Fast Scrolling's two).
+pub(crate) struct SliderCard<'a> {
+    pub label: &'a str,
+    pub value: &'a str,
+    /// Where the knob stands, 0 to 1.
+    pub fraction: f32,
+    pub focused: bool,
+    /// The wheel moves it (Select on the card): the value and the bar take the accent.
+    pub adjusting: bool,
+}
+
+/// A slider card at `y`: its name and value above the bar.
+pub(crate) fn slider_card(c: &mut Canvas, ui: &Ui, y: f32, card: SliderCard) {
+    let SliderCard {
+        label,
+        value,
+        fraction,
+        focused,
+        adjusting,
+    } = card;
+    components::card(c, 10., y, WIDTH - 20., 78.);
+    if focused {
+        components::focus_row(c, 14., y + 4., WIDTH - 28., 70.);
+    }
+    c.text_mid(28., y + 24., 250., label, Face::S15, color::TEXT);
+    let (ink, bar) = if adjusting {
+        (ui.accent(), ui.accent())
+    } else {
+        (color::MUTED, color::TEXT)
+    };
+    c.text_mid_right(WIDTH - 28., y + 24., value, Face::R11, ink);
+    components::slider(c, 28., y + 54., WIDTH - 56., fraction, bar, true);
+}
+
+/// The rows of a page under its first `cards` rows, drawn as slider cards above `y`: they scroll
+/// as every list, with the line about the row in focus under them.
+pub(crate) fn rows_under_cards(
+    c: &mut Canvas,
+    ui: &Ui,
+    m: &AppModel,
+    page: &Page,
+    focus: usize,
+    interactive: bool,
+    (cards, y): (usize, f32),
+) {
+    let rows = page.rows.len().saturating_sub(cards);
     if rows == 0 {
         return;
     }
     let visible = (((HEIGHT - 8. - hint_height(page) - y) / 50.).floor() as usize).clamp(1, rows);
     hint(c, page);
-    let start = ui.group_window(m, focus.saturating_sub(index), visible, rows);
+    let start = ui.group_window(m, focus.saturating_sub(cards), visible, rows);
     let rows_at = c.draw.len();
-    let from = index + start;
+    let from = cards + start;
     group(
         c,
         ui,

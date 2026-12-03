@@ -58,10 +58,12 @@ Settings                     (a line under the places says what the one in focus
 │  ├ Playback                Gapless Playback · Crossfade ›
 │  └ Output                  Headphone Jack / Bluetooth devices · Speaker · Headphone Level › · DAC Filter ›
 ├ Display & Skin             Brightness card · Screen Off After › · Skin › · Smooth Scrolling
-├ Buttons & Wheel            Buttons › · Hold Time › · Wheel Click · Haptics › · Lists Wrap Around ›
-│  └ Buttons                 Layout › · In Menus › · On Now Playing › · Screen Off › · Save/Discard
-│                            (or Delete This Layout) (each layer: the player drawn, a button's page,
-│                            its command picker)
+├ Buttons & Wheel            Buttons › · Hold Time › · Fast Scrolling › · Wheel Click · Haptics ›
+│                            · Lists Wrap Around ›
+│  ├ Buttons                 Layout › · In Menus › · On Now Playing › · Screen Off › · Save/Discard
+│  │                         (or Delete This Layout) (each layer: the player drawn, a button's page,
+│  │                         its command picker)
+│  └ Fast Scrolling          Letters Start card · Letters Stay card · Letters in Album Views
 ├ Library                    Home Menu › · Browsing › · Scan for Music · Storage › · Wi-Fi Share › · Last.fm ›
 │  ├ Home Menu               the places on Home and their order
 │  └ Browsing                Cover Flow · Sort Albums · Artist's Albums › · Artists List · Audiobook Series
@@ -99,6 +101,15 @@ Under it, **What's New** (Y2Linux #128) opens this version's release notes: the 
 for the player (before `<!-- github-only -->`), fetched once over Wi-Fi and kept in `state/whats-new.json`, read
 with the wheel (`Screen::WhatsNew`). **Show What's New After Updates** (off by default) opens them once on the first
 start of a new version, on Home or Now Playing; anywhere else a toast says where they are.
+
+**Fast Scrolling** (Buttons & Wheel, Y2Reborn #256 and #171; `Screen::Customize` with "fast_scrolling",
+`crates/reborn-ui/src/fast_scrolling.rs`) has two slider cards drawn as Display's Brightness card
+(`views_settings::slider_card`): Select on a card lets the wheel move it and the setting follows at once, Select or
+Back ends. **Letters Start** (Easiest … Normal … Hardest, seven levels) sets the spin the wheel driver needs before
+it suggests letters (`FastScroll::gate`, `InputManager::set_letter_gate`; Normal = six detents under 70 ms, the
+rule before the setting). **Letters Stay** (0.5–2.0 s in 0.1 s, 0.7 s as it came) is how long the letter stays
+after the last detent. **Letters in Album Views** (on): off, Albums and Cover Flow never step by letter and a
+spin moves two albums at most. Buttons & Wheel's row says Normal while all three are as they came, else Changed.
 
 Browsing's **Audiobook Series** (a switch, on by default, Y2Linux #144) shows a series on Audiobooks as one row
 that opens its books in series order (`books::series_books`); off, every book stands on its own.

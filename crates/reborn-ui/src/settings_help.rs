@@ -237,6 +237,31 @@ const HELP: &[Help] = &[
         "With wrap around, turning past the last row of a list goes back to the first. Menus \
          Only does it in Home, Music and Settings; the library's long lists stop at their ends.",
     ),
+    help(
+        "customize:fast_scrolling",
+        "When a fast spin steps through long lists by letter, and for how long.",
+        "",
+    ),
+    help(
+        "letters_start",
+        "How fast you spin before a long list steps by letter. Easier: a gentle spin.",
+        "Spin the wheel quickly in Songs, Artists, Albums or Folders and the list steps a letter \
+         at a time. Easier brings the letters with a gentler, shorter spin; Harder needs a \
+         quicker, longer one, so a quick turn still moves row by row.",
+    ),
+    help(
+        "letters_stay",
+        "How long the letter stays after you stop. Turning back meanwhile goes by letter.",
+        "While the letter shows, each step of the wheel goes to the next or the previous letter, \
+         so you can turn back when you went past the one you wanted. Longer gives you more time \
+         to turn back; shorter returns to rows sooner.",
+    ),
+    help(
+        "letters_album_views",
+        "Whether Albums and Cover Flow step by letter on a fast spin.",
+        "Off, Albums and Cover Flow never jump by letter: a fast spin moves two albums at a time, \
+         so you can browse by the covers. The other long lists keep their letters.",
+    ),
     // ------------------------------------------------------------------ Library
     help(
         "home_menu",
@@ -442,6 +467,9 @@ fn default_label(key: &str) -> Option<String> {
         "screen_timeout" => crate::timeout_label(d.screen_timeout_seconds).to_owned(),
         "theme" => "Reborn".to_owned(),
         "smooth_scrolling" => on_off(d.smooth_scrolling),
+        "letters_start" => d.fast_scroll.start_label().to_owned(),
+        "letters_stay" => d.fast_scroll.stay_label(),
+        "letters_album_views" => on_off(d.fast_scroll.album_views),
         "battery_saver" => d.battery_saver.label().to_owned(),
         "wheel_click" => on_off(d.wheel_click == reborn_core::WheelClick::On),
         "album_view" => on_off(d.album_view == reborn_core::AlbumView::CoverFlow),
@@ -504,6 +532,27 @@ pub(crate) fn restore(m: &AppModel, key: &str) -> Option<Effect> {
         "battery_saver" => {
             differs(s.battery_saver == d.battery_saver)?;
             Effect::SetBatterySaver(d.battery_saver)
+        }
+        "letters_start" => {
+            differs(s.fast_scroll.letters_start == d.fast_scroll.letters_start)?;
+            Effect::SetFastScroll(reborn_core::FastScroll {
+                letters_start: d.fast_scroll.letters_start,
+                ..s.fast_scroll
+            })
+        }
+        "letters_stay" => {
+            differs(s.fast_scroll.letters_stay_ms == d.fast_scroll.letters_stay_ms)?;
+            Effect::SetFastScroll(reborn_core::FastScroll {
+                letters_stay_ms: d.fast_scroll.letters_stay_ms,
+                ..s.fast_scroll
+            })
+        }
+        "letters_album_views" => {
+            differs(s.fast_scroll.album_views == d.fast_scroll.album_views)?;
+            Effect::SetFastScroll(reborn_core::FastScroll {
+                album_views: d.fast_scroll.album_views,
+                ..s.fast_scroll
+            })
         }
         "wheel_click" => {
             differs(s.wheel_click == d.wheel_click)?;
@@ -609,6 +658,7 @@ mod tests {
             (Screen::Battery, ""),
             (Screen::Customize, ""),
             (Screen::Customize, crate::customize::BROWSING),
+            (Screen::Customize, crate::fast_scrolling::FAST_SCROLLING),
             (Screen::Customize, crate::buttons_page::BUTTONS),
             (Screen::SettingsLibrary, ""),
             (Screen::Update, ""),

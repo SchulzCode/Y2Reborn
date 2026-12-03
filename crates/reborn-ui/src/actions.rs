@@ -323,14 +323,15 @@ impl Ui {
             && self.row_count(m, tracks) >= ACCELERATED_LIST_MINIMUM;
         let now = Instant::now();
         // #30: while the letter shows, each detent goes to the next or the
-        // previous letter, and the letter stays `FAST_SCROLL_LINGER` after
+        // previous letter, and the letter stays Letters Stay (Fast Scrolling, #256) after
         // the last one: turning back after overshooting stays by letter.
+        let stay = m.settings.fast_scroll.stay();
         let lettered = accelerate && self.fast_scroll_until.is_some_and(|until| now < until);
         if let Some(target) = lettered
             .then(|| self.letter_step(m, tracks, direction > 0))
             .flatten()
         {
-            self.fast_scroll_until = Some(now + FAST_SCROLL_LINGER);
+            self.fast_scroll_until = Some(now + stay);
             // At an end one row at a time: a rested wheel wraps as always.
             let jump = target as i32 - m.navigation.focus as i32;
             self.move_focus(m, tracks, if jump == 0 { direction } else { jump });
@@ -343,8 +344,14 @@ impl Ui {
             return Effect::None;
         }
         if accelerate && suggested.abs() >= LETTER_SCROLL_STEPS {
-            self.fast_scroll_until = Some(now + FAST_SCROLL_LINGER);
+            self.fast_scroll_until = Some(now + stay);
         }
+        // Albums without letters (#171) browse cover by cover: a spin moves two at most.
+        let suggested = if Self::albums_by_row(m) {
+            suggested.clamp(-2, 2)
+        } else {
+            suggested
+        };
         self.move_focus(m, tracks, if accelerate { suggested } else { direction });
         Effect::None
     }
@@ -372,10 +379,17 @@ impl Ui {
     pub(crate) fn lettered(m: &AppModel) -> bool {
         m.navigation.modal.is_none()
             && match m.screen {
-                Screen::Artists | Screen::Albums | Screen::Folders => true,
+                Screen::Albums => !Self::albums_by_row(m),
+                Screen::Artists | Screen::Folders => true,
                 Screen::Tracks => m.navigation.filter.is_empty(),
                 _ => false,
             }
+    }
+
+    /// Albums with Fast Scrolling's Letters in Album Views off (#171): no letters, a spin moves
+    /// two albums at most, so Cover Flow and the album list are browsed by their covers.
+    pub(crate) fn albums_by_row(m: &AppModel) -> bool {
+        m.screen == Screen::Albums && !m.settings.fast_scroll.album_views
     }
 
     /// The letter row `index` files under in a lettered list (`initial`).

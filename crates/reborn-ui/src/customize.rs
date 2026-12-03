@@ -29,6 +29,9 @@ pub(crate) fn page(ui: &Ui, m: &AppModel) -> Page {
     if let Some(button_page) = parse(filter) {
         return ui.button_page(m, button_page);
     }
+    if filter == crate::fast_scrolling::FAST_SCROLLING {
+        return crate::fast_scrolling::rows(m);
+    }
     let rows = match filter {
         BROWSING => vec![
             row("Cover Flow", "album_view", "").with_kind(RowKind::Toggle(
@@ -68,6 +71,12 @@ pub(crate) fn page(ui: &Ui, m: &AppModel) -> Page {
                 m.settings.buttons.hold.label(),
             )
             .with_kind(RowKind::Chevron),
+            row(
+                "Fast Scrolling",
+                crate::fast_scrolling::OPEN,
+                crate::fast_scrolling::summary(m.settings.fast_scroll),
+            )
+            .with_kind(RowKind::Chevron),
             row("Wheel Click", "wheel_click", "")
                 .with_kind(RowKind::Toggle(m.settings.wheel_click == WheelClick::On)),
             row("Haptics", "choose:haptics", current(m, "haptics")).with_kind(RowKind::Chevron),
@@ -89,6 +98,7 @@ pub(crate) fn title(filter: &str) -> String {
     }
     match filter {
         BROWSING => "Browsing",
+        crate::fast_scrolling::FAST_SCROLLING => "Fast Scrolling",
         f => f
             .strip_prefix(CHOOSE)
             .and_then(|setting| choices(&AppModel::default(), setting))

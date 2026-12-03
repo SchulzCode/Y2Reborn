@@ -321,6 +321,10 @@ impl Runtime {
                 self.model.settings.wrap_around = wrap;
                 self.checkpoint();
             }
+            Effect::SetFastScroll(fast) => {
+                self.model.settings.fast_scroll = fast;
+                self.checkpoint();
+            }
             Effect::PlayBook(key, start) => self.start_book(&key, start)?,
             Effect::SetSleepTimer(choice) => self.set_sleep_timer(choice),
             Effect::SetBookSpeed(percent) => self.on_set_book_speed(percent)?,

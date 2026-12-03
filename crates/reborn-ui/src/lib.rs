@@ -12,6 +12,7 @@ mod components;
 mod customize;
 mod date_time;
 pub mod diagnostics;
+mod fast_scrolling;
 mod flow;
 mod folders;
 mod fontdata;
@@ -492,6 +493,8 @@ pub struct Ui {
     pub pairing_focus: usize,
     /// The Brightness card follows the wheel until Select or Back.
     pub(crate) adjusting_brightness: bool,
+    /// The Fast Scrolling card that follows the wheel until Select or Back.
+    pub(crate) adjusting_fast: Option<fast_scrolling::Slider>,
     /// Draft audiobook playback speed (in percent, 50..=200) while `Modal::BookSpeed` is open.
     pub(crate) speed_draft: Option<u16>,
     /// A Home place carried in Customize > Home Menu (Y2Reborn #53).
@@ -690,9 +693,6 @@ pub enum Alert {
 
 /// Library lists at least this long may use cadence-based wheel acceleration.
 const ACCELERATED_LIST_MINIMUM: usize = 40;
-/// The fast-scroll letter stays this long after the last detent; while it
-/// shows, the wheel steps by letter (#30).
-const FAST_SCROLL_LINGER: Duration = Duration::from_millis(700);
 /// A list longer than this that reaches an end stops there; one more step
 /// after the wheel rested this long continues at the other end, so a fast
 /// spin through a long library never flies past its end.

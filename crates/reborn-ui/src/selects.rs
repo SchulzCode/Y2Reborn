@@ -10,7 +10,7 @@ pub(crate) struct TypedJoin {
 }
 
 /// Outcome of one input step on a wheel-driven range slider (Brightness or Audiobook Speed).
-enum RangeAction {
+pub(crate) enum RangeAction {
     Value(u16),
     Commit,
     Cancel,
@@ -19,7 +19,13 @@ enum RangeAction {
 
 /// Shared click-wheel range-slider controller: wheel / Up / Down step by `step` clamped to
 /// `min..=max`, Select commits, Back cancels, and any other action exits to the screen.
-fn range_slider_input(action: Action, current: u16, min: u16, max: u16, step: u16) -> RangeAction {
+pub(crate) fn range_slider_input(
+    action: Action,
+    current: u16,
+    min: u16,
+    max: u16,
+    step: u16,
+) -> RangeAction {
     let delta = match action {
         Action::WheelClockwise(_) | Action::NavigateDown => i32::from(step),
         Action::WheelCounterClockwise(_) | Action::NavigateUp => -i32::from(step),
@@ -232,6 +238,9 @@ impl Ui {
     /// Settings rows that change a value in place: one Select, one step.
     pub(crate) fn setting(&mut self, m: &mut AppModel, key: &str) -> Option<Effect> {
         Some(match key {
+            crate::fast_scrolling::START
+            | crate::fast_scrolling::STAY
+            | crate::fast_scrolling::ALBUM_VIEWS => crate::fast_scrolling::select(self, m, key)?,
             "output" => {
                 Self::open_modal(m, Modal::OutputPicker);
                 Effect::None

@@ -6,6 +6,8 @@ pub mod buttons;
 pub mod clock;
 mod countries;
 pub mod eq;
+pub mod fast_scroll;
+pub use fast_scroll::FastScroll;
 pub mod home;
 pub use home::{HOME_HIDEABLE, HOME_PINNABLE};
 pub mod lyrics;
@@ -957,6 +959,10 @@ pub struct Settings {
     /// Lists glide to the next row, in Reborn's look and in skins; off: they jump (Y2Reborn #114).
     #[serde(default = "default_true")]
     pub smooth_scrolling: bool,
+    /// When a fast spin steps by letter, how long the letter stays, and in album views at all
+    /// (Settings > Buttons & Wheel > Fast Scrolling; Y2Reborn #256, #171).
+    #[serde(default)]
+    pub fast_scroll: FastScroll,
     /// Playlists shown in another order than their file's, by path.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub playlist_sort: std::collections::BTreeMap<String, PlaylistSort>,
@@ -1341,6 +1347,7 @@ impl Default for Settings {
             audiobooks_on_home: true,
             audiobook_series: true,
             smooth_scrolling: true,
+            fast_scroll: FastScroll::default(),
             playlist_sort: Default::default(),
             codec_revision: CODEC_REVISION,
             theme: String::new(),
@@ -1691,6 +1698,8 @@ pub enum Effect {
     SetButtons(Box<buttons::ButtonSettings>),
     SetArtistsList(ArtistsList),
     SetWrapAround(WrapAround),
+    /// Fast Scrolling's settings, saved at once (the sliders move them live).
+    SetFastScroll(FastScroll),
     SetHaptics(Haptics),
     SetWheelClick(WheelClick),
     SetSpeaker(bool),
