@@ -97,6 +97,7 @@ impl Runtime {
         self.last_activity = Instant::now();
         self.dark_since = None;
         self.wifi_idle_restore();
+        self.bluetooth_idle_restore();
         self.log.emit(
             Level::Info,
             "power",

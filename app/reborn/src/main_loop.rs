@@ -380,6 +380,8 @@ pub(crate) fn run() -> Result<(), String> {
         headset_paused: None,
         wifi_idle_off: false,
         wifi_idle_failed: false,
+        bt_idle_off: false,
+        awake_published: None,
     };
     rt.model.library.shelf = books::load_shelf(&root.join("state/books.json"));
     rt.shelf_written = rt.model.library.shelf.clone();
@@ -1222,6 +1224,7 @@ impl MainLoop {
     /// The UI's own ticks, the pending reconfiguration and seek, and the headphone jack.
     fn ui_and_jack(&mut self, rt: &mut Runtime) {
         rt.wifi_idle_tick();
+        rt.bluetooth_idle_tick();
         self.log.heartbeat("ui", 10);
         if rt.ui.observe(&rt.model) | rt.ui.expire_notice() | rt.ui.animating() {
             rt.dirty.mark_render();
@@ -1981,7 +1984,7 @@ impl MainLoop {
                         rt.model.playback,
                         PlaybackState::Playing | PlaybackState::Buffering
                     ),
-                    rt.model.settings.playback_heavy() || xrun_heavy,
+                    rt.crossfade_heavy() || xrun_heavy,
                     false, // The scanner owns its independent scoped lease.
                 ));
         }

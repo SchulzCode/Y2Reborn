@@ -275,9 +275,44 @@ pub fn acknowledge_shutdown(id: &str, ready: bool) -> Result<(), String> {
     Ok(())
 }
 
+pub use y2p_contract::sleep::AwakeReason;
+
+/// Tell the platform's energy accounting why the player is awake and where it plays
+/// (`/run/y2/awake.json`, Y2Linux power plan 2026-12, phase 1a), replacing the file whole.
+pub fn publish_awake(reason: AwakeReason, output: &str) -> std::io::Result<()> {
+    publish_awake_at(Path::new("/run/y2/awake.json"), reason, output)
+}
+
+fn publish_awake_at(path: &Path, reason: AwakeReason, output: &str) -> std::io::Result<()> {
+    let record = y2p_contract::sleep::Awake {
+        reason: Some(reason),
+        output: Some(output.into()),
+    };
+    let next = path.with_extension("json.next");
+    fs::write(
+        &next,
+        serde_json::to_vec(&record).map_err(std::io::Error::other)?,
+    )?;
+    fs::rename(&next, path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_awake_record_is_replaced_whole_and_reads_back() {
+        let dir = std::env::temp_dir().join(format!("reborn-awake-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("awake.json");
+        publish_awake_at(&path, AwakeReason::HeadsetPause, "bluetooth").unwrap();
+        publish_awake_at(&path, AwakeReason::Playing, "wired").unwrap();
+        let read: y2p_contract::sleep::Awake =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(read.reason, Some(AwakeReason::Playing));
+        assert_eq!(read.output.as_deref(), Some("wired"));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(&dir).unwrap();
+    }
     #[test]
     fn voltage_reuse_requires_fresh_same_boot_valid_observation() {
         let record = |value: Value| PowerRecord::deserialize(&value).unwrap();

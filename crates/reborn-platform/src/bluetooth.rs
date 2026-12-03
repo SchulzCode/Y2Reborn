@@ -231,6 +231,9 @@ pub struct Pairing {
 #[derive(Clone, Debug)]
 pub enum Command {
     Power(bool),
+    /// On or off for now, the owner's switch untouched (an unused radio while dark, power plan
+    /// 2026-12, 3c).
+    IdlePower(bool),
     Scan(bool),
     Pair(String),
     Connect(String),
@@ -542,6 +545,7 @@ impl Client {
         let address = |path: &str| self.last.address_of(path);
         Some(match command {
             Command::Power(on) => Request::BluetoothPower { on, persist: true },
+            Command::IdlePower(on) => Request::BluetoothPower { on, persist: false },
             Command::Scan(on) => Request::Scan { on },
             Command::Pair(path) => Request::Pair {
                 address: address(&path)?,

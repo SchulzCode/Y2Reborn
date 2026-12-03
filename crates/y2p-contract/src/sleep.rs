@@ -83,3 +83,55 @@ impl Product {
         self.reason = reason;
     }
 }
+
+/// Why Reborn does not ask for sleep now. Reborn's own rule (`automatic_sleep_tick`) in order: the
+/// first that holds names the reason.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AwakeReason {
+    /// The screen is lit.
+    ScreenOn,
+    /// Sound plays (or a stream buffers).
+    Playing,
+    /// A platform task, a start, a scan or a search is in flight.
+    Busy,
+    /// Paused with Bluetooth headphones connected: their play button can still continue.
+    HeadsetPause,
+    /// The platform refused sleep for the charger and the cable is still in.
+    ChargerHold,
+    /// Dark or untouched for less than the minute automatic sleep waits.
+    RecentActivity,
+    /// A refused sleep waits before the next try.
+    RetryWait,
+    /// Sleep was asked for; the platform has not answered or refused.
+    Requested,
+}
+
+impl AwakeReason {
+    /// The record's key (`energy.json` `awake_seconds`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AwakeReason::ScreenOn => "screen_on",
+            AwakeReason::Playing => "playing",
+            AwakeReason::Busy => "busy",
+            AwakeReason::HeadsetPause => "headset_pause",
+            AwakeReason::ChargerHold => "charger_hold",
+            AwakeReason::RecentActivity => "recent_activity",
+            AwakeReason::RetryWait => "retry_wait",
+            AwakeReason::Requested => "requested",
+        }
+    }
+}
+
+/// `/run/y2/awake.json`, where Reborn says why it keeps the player awake (power plan 2026-12, phase
+/// 1a): written by Reborn when the reason changes, read by the platform's energy accounting each
+/// second. Read leniently: a reason no version writes is none.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Awake {
+    #[serde(deserialize_with = "lenient::or_none")]
+    pub reason: Option<AwakeReason>,
+    /// The audio output Reborn plays to (`wired`, `speaker`, `bluetooth`), if any.
+    #[serde(deserialize_with = "lenient::text")]
+    pub output: Option<String>,
+}

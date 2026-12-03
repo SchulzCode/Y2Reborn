@@ -228,6 +228,15 @@ impl Runtime {
         }
     }
     /// How long a pause holds its sink: a few seconds on Bluetooth, minutes on the wired codec.
+    /// Crossfade's heavy class at this point of the song (none for an audiobook part, which
+    /// never crossfades): only around a track change (power plan 2026-12, 3a).
+    pub(crate) fn crossfade_heavy(&self) -> bool {
+        self.model.book_part().is_none()
+            && self.model.settings.playback_heavy_at(
+                self.model.position_ms,
+                self.model.current().map_or(0, |t| t.duration_ms),
+            )
+    }
     pub(crate) fn hold_limit(&self) -> Duration {
         if matches!(self.model.output, AudioOutput::Bluetooth(_)) {
             BLUETOOTH_HOLD_LIMIT

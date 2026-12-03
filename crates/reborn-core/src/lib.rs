@@ -1394,6 +1394,20 @@ impl Settings {
     pub fn playback_heavy(&self) -> bool {
         self.crossfade_ms > 0
     }
+    /// The heavy class at this point of a track: crossfade runs its second
+    /// decoder only around a track change, so only the last `crossfade_ms`
+    /// plus [`HEAVY_LEAD_MS`] of a song and its first [`HEAVY_AFTER_MS`] ask
+    /// for it (Y2Linux power plan 2026-12, 3a: the class kept four cores
+    /// online at 747.5 MHz and deep idle off for whole crossfade sessions).
+    /// A stream without a length (internet radio) never changes track itself.
+    pub fn playback_heavy_at(&self, position_ms: u64, duration_ms: u64) -> bool {
+        if !self.playback_heavy() || duration_ms == 0 {
+            return false;
+        }
+        position_ms < HEAVY_AFTER_MS
+            || duration_ms.saturating_sub(position_ms)
+                <= u64::from(self.crossfade_ms) + HEAVY_LEAD_MS
+    }
     /// Whether the clock's zone is found automatically (Beta 7.1).
     pub fn zone_auto(&self) -> bool {
         self.time_zone_auto.unwrap_or(self.time_zone == "UTC")
@@ -2125,6 +2139,11 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     result?;
     fs::File::open(parent)?.sync_all()
 }
+/// How long before a song's crossfade starts the heavy class comes (the next
+/// decoder opens and fills ahead of it) and how long after a change it stays.
+pub const HEAVY_LEAD_MS: u64 = 15_000;
+pub const HEAVY_AFTER_MS: u64 = 5_000;
+
 #[cfg(test)]
 mod radio_station_tests {
     use super::*;
@@ -2190,6 +2209,23 @@ mod tests {
         assert_eq!(PcmFormat::S24LE.bytes_per_frame(), 8);
         assert_eq!(PcmFormat::S24LE.physical_bits(), 32);
         assert_eq!(PcmFormat::S24LE.valid_bits(), 24);
+    }
+    #[test]
+    fn crossfade_is_heavy_only_around_a_track_change() {
+        let mut s = Settings::default();
+        let minute = 60_000;
+        assert!(!s.playback_heavy_at(0, 4 * minute));
+        s.crossfade_ms = 6000;
+        assert!(s.playback_heavy_at(0, 4 * minute));
+        assert!(s.playback_heavy_at(HEAVY_AFTER_MS - 1, 4 * minute));
+        assert!(!s.playback_heavy_at(minute, 4 * minute));
+        assert!(!s.playback_heavy_at(4 * minute - 6000 - HEAVY_LEAD_MS - 1, 4 * minute));
+        assert!(s.playback_heavy_at(4 * minute - 6000 - HEAVY_LEAD_MS, 4 * minute));
+        assert!(s.playback_heavy_at(4 * minute, 4 * minute));
+        assert!(
+            !s.playback_heavy_at(minute, 0),
+            "a stream has no track change"
+        );
     }
     #[test]
     fn only_crossfade_asks_for_the_heavy_playback_class() {

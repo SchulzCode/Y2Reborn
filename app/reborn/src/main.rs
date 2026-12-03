@@ -422,6 +422,10 @@ struct Runtime {
     /// Wi-Fi was blocked at runtime by that policy and must be restored on wake.
     wifi_idle_off: bool,
     wifi_idle_failed: bool,
+    /// Bluetooth was powered down at runtime while unused (power plan 2026-12, 3c).
+    bt_idle_off: bool,
+    /// The reason and output last written to `/run/y2/awake.json`.
+    awake_published: Option<(reborn_platform::power::AwakeReason, &'static str)>,
 }
 
 fn sleep_control_allowed(command: &Command) -> bool {

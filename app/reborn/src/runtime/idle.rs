@@ -1,5 +1,6 @@
 //! Idle work: Wi-Fi idle, automatic sleep, the dark timers, the battery and the status record.
 use crate::*;
+use reborn_platform::power::AwakeReason;
 
 impl Runtime {
     /// Block Wi-Fi at runtime once the player has been dark and idle on battery
@@ -8,20 +9,25 @@ impl Runtime {
         let Some(since) = self.dark_since else {
             return;
         };
-        if self.headless || self.wifi_idle_off || self.wifi_idle_failed {
-            return;
-        }
         let playing = matches!(
             self.model.playback,
             PlaybackState::Playing | PlaybackState::Buffering
         );
+        // A station started while dark (a headphone button, the queue) needs the radio back.
+        let streaming = playing && self.model.current().is_some_and(|t| t.is_radio());
+        if streaming && self.wifi_idle_off {
+            return self.wifi_idle_restore();
+        }
+        if self.headless || self.wifi_idle_off || self.wifi_idle_failed {
+            return;
+        }
         let busy = self.model.platform.busy.is_some() || self.ui.wifi.scan.active();
         let on_battery =
             self.model.platform.battery.charging == reborn_core::platform::ChargingState::OnBattery;
         if !reborn_core::platform::wifi_idle_power_down(
             since.elapsed().as_secs(),
             self.wifi_state.enabled,
-            playing,
+            streaming,
             on_battery,
             busy,
         ) {
@@ -34,9 +40,9 @@ impl Runtime {
                     Level::Info,
                     "wifi",
                     "idle_power_down",
-                    "Wi-Fi blocked while the player is dark and idle",
+                    "Wi-Fi blocked while the player is dark and nothing needs it",
                     None,
-                    json!({"dark_seconds":since.elapsed().as_secs()}),
+                    json!({"dark_seconds":since.elapsed().as_secs(),"playing":playing}),
                 );
             }
             Err(error) => {
@@ -51,6 +57,75 @@ impl Runtime {
                     json!({"error":error}),
                 );
             }
+        }
+    }
+
+    /// Power an unused Bluetooth radio down while the player is dark on battery and plays to the
+    /// jack or the speaker (power plan 2026-12, 3c); the saved switch is untouched and a screen
+    /// wake powers it up again.
+    pub(crate) fn bluetooth_idle_tick(&mut self) {
+        let Some(since) = self.dark_since else {
+            return;
+        };
+        if self.headless || self.bt_idle_off {
+            return;
+        }
+        let state = &self.bt_state;
+        let in_use = matches!(self.model.output, AudioOutput::Bluetooth(_))
+            || self.lost_peer.is_some()
+            || state.devices.iter().any(|d| d.connected);
+        let busy = self.model.platform.busy.is_some()
+            || state.pending.is_some()
+            || state.discovering
+            || state.waiting.is_some();
+        let on_battery =
+            self.model.platform.battery.charging == reborn_core::platform::ChargingState::OnBattery;
+        if !reborn_core::platform::bluetooth_idle_power_down(
+            since.elapsed().as_secs(),
+            state.powered,
+            in_use,
+            on_battery,
+            busy,
+        ) {
+            return;
+        }
+        let sent = self.bluetooth.as_ref().map(|b| {
+            b.commands
+                .try_send(bluetooth::Command::IdlePower(false))
+                .is_ok()
+        });
+        if sent == Some(true) {
+            self.bt_idle_off = true;
+            self.log.emit(
+                Level::Info,
+                "bluetooth",
+                "idle_power_down",
+                "Bluetooth powered down while dark and unused",
+                None,
+                json!({"dark_seconds":since.elapsed().as_secs()}),
+            );
+        }
+    }
+
+    pub(crate) fn bluetooth_idle_restore(&mut self) {
+        if !self.bt_idle_off {
+            return;
+        }
+        self.bt_idle_off = false;
+        let sent = self.bluetooth.as_ref().map(|b| {
+            b.commands
+                .try_send(bluetooth::Command::IdlePower(true))
+                .is_ok()
+        });
+        if sent != Some(true) {
+            self.log.emit(
+                Level::Warn,
+                "bluetooth",
+                "idle_restore_failed",
+                "Bluetooth restore after idle failed",
+                None,
+                json!({}),
+            );
         }
     }
 
@@ -78,8 +153,11 @@ impl Runtime {
                 json!({"application_restore":result}),
             );
         }
-        if self.headless || self.sleep_prepared {
+        if self.headless {
             return;
+        }
+        if self.sleep_prepared {
+            return self.publish_awake(AwakeReason::Requested);
         }
         let playing = matches!(
             self.model.playback,
@@ -110,34 +188,73 @@ impl Runtime {
         );
         if playing || busy || !self.model.screen_off {
             self.sleep_attempt = Some(Instant::now());
-            return;
+            return self.publish_awake(if !self.model.screen_off {
+                AwakeReason::ScreenOn
+            } else if playing {
+                AwakeReason::Playing
+            } else {
+                AwakeReason::Busy
+            });
         }
         if reborn_core::platform::headset_pause_awake(
             self.headset_paused.map(|since| since.elapsed().as_secs()),
         ) {
-            return;
+            return self.publish_awake(AwakeReason::HeadsetPause);
         }
         if reborn_core::platform::charger_holds_sleep(
             self.sleep_refused_for_charger,
             self.model.platform.battery.cable,
         ) {
-            return;
+            return self.publish_awake(AwakeReason::ChargerHold);
         }
         self.sleep_refused_for_charger = false;
-        if reborn_core::platform::automatic_sleep_due(
+        let due = reborn_core::platform::automatic_sleep_due(
             self.model.screen_off,
             self.dark_since.map(|since| since.elapsed().as_secs()),
             self.last_activity.elapsed().as_secs(),
             self.sleep_attempt.map(|since| since.elapsed().as_secs()),
             playing,
             busy,
-        ) && self.sleep_attempt.is_none_or(|at| {
+        );
+        let retry_over = self.sleep_attempt.is_none_or(|at| {
             at.elapsed().as_secs()
                 >= reborn_core::platform::sleep_retry_seconds(self.sleep_refusals)
-        }) {
+        });
+        if due && retry_over {
             // Platform owns fresh USB/battery/workload checks and the operation
             // locks. Preparation drains the DB and closes PCM before entry.
             let _ = self.effect(Effect::Platform(reborn_core::PlatformTask::SleepRequest));
+            self.publish_awake(AwakeReason::Requested);
+        } else if due {
+            self.publish_awake(AwakeReason::RetryWait);
+        } else {
+            self.publish_awake(AwakeReason::RecentActivity);
+        }
+    }
+
+    /// Tell the platform's energy accounting why the player is awake and where it plays
+    /// (`/run/y2/awake.json`, power plan 2026-12, phase 1a); written only on a change.
+    fn publish_awake(&mut self, reason: AwakeReason) {
+        let output = match &self.model.output {
+            AudioOutput::Bluetooth(_) => "bluetooth",
+            AudioOutput::Wired if self.speaker_route() => "speaker",
+            AudioOutput::Wired => "wired",
+        };
+        if self.awake_published == Some((reason, output)) {
+            return;
+        }
+        self.awake_published = Some((reason, output));
+        if let Err(error) = power::publish_awake(reason, output) {
+            // Accounting only: the next change tries again.
+            self.awake_published = None;
+            self.log.emit(
+                Level::Debug,
+                "power",
+                "awake_record_failed",
+                "Awake reason not written",
+                None,
+                json!({"error":error.to_string()}),
+            );
         }
     }
 

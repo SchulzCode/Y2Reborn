@@ -78,6 +78,23 @@ impl SleepState {
 
 /// Seconds the screen must stay dark before Wi-Fi is powered down at runtime.
 pub const WIFI_IDLE_OFF_SECS: u64 = 300;
+/// Seconds the screen must stay dark before an unused Bluetooth radio is powered down at runtime.
+pub const BLUETOOTH_IDLE_OFF_SECS: u64 = 600;
+
+/// A powered Bluetooth radio with nothing connected keeps paging its headphones and holds the
+/// connectivity clocks and power domain, which refuse deep idle (Y2Linux power plan 2026-12, 3c).
+/// While the player has been dark that long on battery, plays to the jack or the speaker, and no
+/// headphones are connected, awaited, pairing or scanning, it is powered down for now; the saved
+/// switch is untouched and the next screen wake powers it up again.
+pub fn bluetooth_idle_power_down(
+    dark_secs: u64,
+    powered: bool,
+    in_use: bool,
+    on_battery: bool,
+    busy: bool,
+) -> bool {
+    powered && !in_use && on_battery && !busy && dark_secs >= BLUETOOTH_IDLE_OFF_SECS
+}
 
 /// Recently paused stays in runtime idle; a dark, untouched player eventually
 /// asks the platform for full suspend. A refusal retries at most once a minute.
@@ -146,15 +163,18 @@ pub fn headset_hold_since(
 /// A running Wi-Fi radio owns the APDMA and BTIF clocks, which keeps CPU0 out of
 /// C2/C3 (measured on battery: no deep entry with Wi-Fi associated, 74% C3 with
 /// the radio off). Power it down at runtime, never touching the saved
-/// preference, only when the player is genuinely idle on battery.
+/// preference, when the player is dark on battery and nothing needs the
+/// network: local playback does not (Y2Linux power plan 2026-12, 3b: a
+/// powered radio cost about 15 mA during dark wired playback); a stream
+/// (internet radio) does. Scrobbles wait in their queue for the next wake.
 pub fn wifi_idle_power_down(
     dark_secs: u64,
     wifi_on: bool,
-    playing: bool,
+    streaming: bool,
     on_battery: bool,
     busy: bool,
 ) -> bool {
-    wifi_on && on_battery && !playing && !busy && dark_secs >= WIFI_IDLE_OFF_SECS
+    wifi_on && on_battery && !streaming && !busy && dark_secs >= WIFI_IDLE_OFF_SECS
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -655,7 +675,7 @@ mod tests {
     }
 
     #[test]
-    fn wifi_powers_down_only_when_dark_idle_on_battery_and_unoccupied() {
+    fn wifi_powers_down_when_dark_on_battery_unless_a_stream_or_task_needs_it() {
         let long = WIFI_IDLE_OFF_SECS;
         assert!(wifi_idle_power_down(long, true, false, true, false));
         assert!(!wifi_idle_power_down(long - 1, true, false, true, false));
@@ -663,6 +683,23 @@ mod tests {
         assert!(!wifi_idle_power_down(long, true, true, true, false));
         assert!(!wifi_idle_power_down(long, true, false, false, false));
         assert!(!wifi_idle_power_down(long, true, false, true, true));
+    }
+
+    #[test]
+    fn an_unused_bluetooth_radio_powers_down_after_ten_dark_minutes_on_battery() {
+        let long = BLUETOOTH_IDLE_OFF_SECS;
+        assert!(bluetooth_idle_power_down(long, true, false, true, false));
+        assert!(!bluetooth_idle_power_down(
+            long - 1,
+            true,
+            false,
+            true,
+            false
+        ));
+        assert!(!bluetooth_idle_power_down(long, false, false, true, false));
+        assert!(!bluetooth_idle_power_down(long, true, true, true, false));
+        assert!(!bluetooth_idle_power_down(long, true, false, false, false));
+        assert!(!bluetooth_idle_power_down(long, true, false, true, true));
     }
 
     #[test]
