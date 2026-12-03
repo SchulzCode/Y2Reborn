@@ -6496,6 +6496,38 @@ fn playlist_speed_on_a_large_playlist() {
 }
 
 #[test]
+fn smooth_scrolling_off_hides_the_rows_kept_for_the_glide() {
+    // Y2Reborn #248: with Smooth Scrolling off, the row above and the row below a scrolled list
+    // showed over the title bar and the status line.
+    let visible = |motion: bool| {
+        let ui = Ui {
+            ui_motion: motion,
+            ..radios()
+        };
+        let mut m = app(Screen::Tracks);
+        m.settings.smooth_scrolling = false;
+        let tracks = m.library.tracks.clone();
+        m.navigation.focus = tracks.len() - 2;
+        ui.draw(&m, &tracks, false);
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        ui.draw(&m, &tracks, false);
+        let mut quads: Vec<(i32, i32, u32)> = ui
+            .draw(&m, &tracks, false)
+            .iter()
+            .filter(|q| q.color & 0xFF != 0)
+            .map(|q| (q.x as i32, q.y as i32, q.color))
+            .collect();
+        quads.sort_unstable();
+        quads
+    };
+    assert_eq!(
+        visible(true),
+        visible(false),
+        "the same picture as without UI motion"
+    );
+}
+
+#[test]
 fn motion_waves_while_playing_slides_screens_and_glides_focus() {
     // Beta 7.2 UI motion, as the player runs it.
     let mut ui = Ui {

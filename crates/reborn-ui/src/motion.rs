@@ -148,11 +148,7 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
     let glide = m.settings.smooth_scrolling;
     for mark in &marks {
         match *mark {
-            Moving::List { .. }
-            | Moving::Scroll { .. }
-            | Moving::Rows { .. }
-            | Moving::Focus { .. }
-                if !glide => {}
+            Moving::Focus { .. } if !glide => {}
             Moving::List {
                 start,
                 end,
@@ -188,7 +184,13 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
                     Moving::Scroll { offset, .. } => offset,
                     _ => unreachable!(),
                 };
-                let mut v = ease(&key, None, target, CALM, 0.3);
+                // Without the glide the list lands at once, but its extra rows still hide (Y2Reborn #248).
+                let mut v = if glide {
+                    ease(&key, None, target, CALM, 0.3)
+                } else {
+                    ui.motion.reset(&key, target);
+                    target
+                };
                 // A long jump (fast wheel) glides only its last row.
                 if (target - v).abs() > 2. * row_h {
                     v = target - (target - v).signum() * row_h;
