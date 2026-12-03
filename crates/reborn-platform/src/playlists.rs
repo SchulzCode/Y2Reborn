@@ -35,7 +35,7 @@ pub fn listed(root: &Path, path: &Path) -> bool {
     let Some((file, folders)) = parts.split_last() else {
         return false;
     };
-    !file.starts_with("._")
+    !hidden(file)
         && is_playlist(path)
         && folders
             .iter()
@@ -44,8 +44,24 @@ pub fn listed(root: &Path, path: &Path) -> bool {
 }
 
 fn skipped(depth: usize, name: &str) -> bool {
-    name.starts_with('.')
-        || (depth == 0 && name.eq_ignore_ascii_case("Radio"))
+    hidden_or_system(name) || (depth == 0 && name.eq_ignore_ascii_case("Radio"))
+}
+
+/// A hidden name, as computers make them: a dot, then a letter or "_" (`.Trash-1000`, `.Trashes`,
+/// `.Spotlight-V100`, `._Song.mp3`; Y2Reborn #258). Album names that only start with dots or a dot
+/// and a digit ("...And Justice for All", ".5: The Gray Chapter") are music, not hidden.
+pub fn hidden(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next() == Some('.')
+        && chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+}
+
+/// A folder the library and the playlists leave alone: hidden (`hidden`) or one a computer or
+/// phone keeps for itself on a card.
+pub fn hidden_or_system(name: &str) -> bool {
+    hidden(name)
         || [
             "System Volume Information",
             "$RECYCLE.BIN",

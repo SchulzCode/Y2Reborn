@@ -1252,11 +1252,9 @@ impl Database {
 }
 /// Folders macOS keeps on removable media (search index, change log, bin).
 /// They never hold the owner's music and are often unreadable.
+/// A folder the scan skips: hidden or a system folder (`playlists::hidden_or_system`, #258).
 pub fn system_folder(name: &std::ffi::OsStr) -> bool {
-    matches!(
-        name.as_encoded_bytes(),
-        b".Spotlight-V100" | b".fseventsd" | b".Trashes" | b".TemporaryItems"
-    )
+    reborn_platform::playlists::hidden_or_system(&name.to_string_lossy())
 }
 pub fn unchanged(old: &Track, size: u64, mtime: i64) -> bool {
     old.size == size && old.mtime == mtime
@@ -2031,6 +2029,10 @@ fn scan_sources(
             let (path, logical_dir) = match next {
                 Entry::Known(child) => {
                     let logical = PathBuf::from(child);
+                    // A quick scan's recorded folders may hold one found before it was skipped (#258).
+                    if logical.file_name().is_some_and(system_folder) {
+                        continue;
+                    }
                     let Ok(inside) = logical.strip_prefix(&source.root) else {
                         complete = false;
                         stats.failures += 1;
@@ -2336,7 +2338,24 @@ mod tests {
         assert!(system_folder(std::ffi::OsStr::new(".Spotlight-V100")));
         assert!(system_folder(std::ffi::OsStr::new(".fseventsd")));
         assert!(system_folder(std::ffi::OsStr::new(".Trashes")));
+        // #258: every hidden folder (a Linux file manager's trash on a card) and the system ones.
+        assert!(system_folder(std::ffi::OsStr::new(".Trash-1000")));
+        assert!(system_folder(std::ffi::OsStr::new(".stversions")));
+        assert!(system_folder(std::ffi::OsStr::new(
+            "System Volume Information"
+        )));
+        assert!(system_folder(std::ffi::OsStr::new("$RECYCLE.BIN")));
         assert!(!system_folder(std::ffi::OsStr::new("Music")));
+        // Album folders that only start with dots stay music.
+        assert!(!system_folder(std::ffi::OsStr::new(
+            "...And Justice for All"
+        )));
+        assert!(!system_folder(std::ffi::OsStr::new(".5 The Gray Chapter")));
+        assert!(!supported(Path::new("/media/sd/Album/.hidden.mp3")));
+        assert!(supported(Path::new(
+            "/media/sd/...And Justice for All/01 Blackened.mp3"
+        )));
+        assert!(supported(Path::new("/media/sd/Album/.5 Prelude.mp3")));
     }
     #[test]
     fn corrupt_database_is_quarantined_before_recreation() {
@@ -3938,6 +3957,32 @@ mod quick_scan_tests {
         assert_eq!(lib.paths().len(), 3, "rows of skipped folders are kept");
         // And the record carries over to the scan after.
         assert_eq!(lib.scan(ScanMode::Quick, Some(7)).folders_skipped, 4);
+        lib.db.stop();
+    }
+
+    #[test]
+    fn hidden_folders_and_files_stay_out_and_dotted_album_folders_stay_in() {
+        // Y2Reborn #258: a Linux file manager's trash on the card was scanned into the library.
+        let lib = Library::new("hidden");
+        let tone = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures/tone.flac");
+        let trash = lib.media.join(".Trash-1000/files");
+        fs::create_dir_all(&trash).unwrap();
+        fs::copy(&tone, trash.join("deleted.flac")).unwrap();
+        fs::copy(&tone, lib.media.join("Artist/Album/.hidden.flac")).unwrap();
+        let dotted = lib.media.join("Artist/...And Justice for All");
+        fs::create_dir_all(&dotted).unwrap();
+        fs::copy(&tone, dotted.join("1.flac")).unwrap();
+        let expected = vec![
+            PathBuf::from("Artist/...And Justice for All/1.flac"),
+            PathBuf::from("Artist/Album/1.flac"),
+            PathBuf::from("Artist/Album/2.flac"),
+            PathBuf::from("top.flac"),
+        ];
+        lib.scan(ScanMode::Quick, Some(7));
+        assert_eq!(lib.paths(), expected);
+        // A quick scan over the recorded folders keeps them out too.
+        assert!(lib.scan(ScanMode::Quick, Some(7)).quick);
+        assert_eq!(lib.paths(), expected);
         lib.db.stop();
     }
 

@@ -1,13 +1,13 @@
 //! Which files the library reads.
 use std::path::Path;
 
-/// Audio and video files the library reads. macOS writes an AppleDouble companion
-/// `._name.mp3` next to every file it copies to a FAT card; those hold
-/// Finder metadata, not audio.
+/// Audio and video files the library reads. Hidden files stay out (Y2Reborn #258), among them
+/// the AppleDouble companion `._name.mp3` macOS writes next to every file it copies to a FAT
+/// card, which holds Finder metadata, not audio.
 pub fn supported(path: &Path) -> bool {
     if path
         .file_name()
-        .is_some_and(|n| n.as_encoded_bytes().starts_with(b"._"))
+        .is_some_and(|n| reborn_platform::playlists::hidden(&n.to_string_lossy()))
     {
         return false;
     }
