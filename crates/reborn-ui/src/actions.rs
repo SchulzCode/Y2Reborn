@@ -27,6 +27,7 @@ impl Ui {
         let effect = self
             .lyrics_action(m, action)
             .or_else(|| self.whats_new_action(m, action))
+            .or_else(|| self.wheel_test_action(m, action))
             .unwrap_or_else(|| self.action_inner(m, tracks, action));
         if matches!(effect, Effect::AdjustVolume(_)) {
             self.volume_wheel = matches!(
@@ -555,6 +556,9 @@ impl Ui {
             self.more_about = None;
             Self::go(m, Screen::ValueDetail, key.trim_start_matches("value:"));
             return Effect::None;
+        }
+        if key == "diag:wheel_test" {
+            return self.open_wheel_test(m);
         }
         if let Some(id) = key.strip_prefix("diag:") {
             Self::go(m, Screen::DiagnosticSection, id);

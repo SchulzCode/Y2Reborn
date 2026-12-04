@@ -58,6 +58,10 @@ pub(crate) fn run() -> Result<(), String> {
     if !headless && !storage::data_ready() {
         return Err("Y2DATA is not ready; refusing mutable data on Y2ROOT".into());
     }
+    if !headless {
+        // A crash while Wheel Test was open left the controller in its test mode.
+        reborn_platform::wheel::WheelChip::recover();
+    }
     let root = PathBuf::from(option(&args, "--data-dir").unwrap_or("/data/reborn".into()));
     if !headless && root != Path::new("/data/reborn") {
         return Err("production data directory must be /data/reborn".into());
@@ -321,6 +325,7 @@ pub(crate) fn run() -> Result<(), String> {
         kernel_events: Arc::new(Mutex::new(Vec::new())),
         background,
         lyrics: Default::default(),
+        wheel_test: Default::default(),
         art: false,
         art_square: Vec::new(),
         history_seen: None,
@@ -862,6 +867,7 @@ impl MainLoop {
         self.observations(rt);
         self.periodic(rt);
         rt.lyrics_tick();
+        rt.wheel_test_tick(&self.log);
         self.render(rt);
         self.wait(rt);
         ControlFlow::Continue(())
@@ -2234,6 +2240,12 @@ impl MainLoop {
         };
         let interval = if rt.sleep_fade_near() {
             interval.min(Duration::from_millis(50))
+        } else {
+            interval
+        };
+        // Wheel Test reads the controller fifty times a second.
+        let interval = if wheel_test::Controller::active(&rt.model) {
+            interval.min(wheel_test::READ_EVERY)
         } else {
             interval
         };
