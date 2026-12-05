@@ -556,7 +556,7 @@ impl AppModel {
     /// A restored queue names its library songs only (`stored`): take
     /// their details from the library once it is known.
     pub fn rehydrate_queue(&mut self) {
-        if !self.queue.iter().any(is_stub) || self.library.tracks.is_empty() {
+        if !self.queue.iter().any(Track::is_stub) || self.library.tracks.is_empty() {
             return;
         }
         let index: HashMap<(&str, &std::path::Path), usize> = self
@@ -567,7 +567,7 @@ impl AppModel {
             .map(|(i, t)| ((t.source_id.as_str(), t.path.as_path()), i))
             .collect();
         for track in &mut self.queue {
-            if !is_stub(track) {
+            if !track.is_stub() {
                 continue;
             }
             if let Some(&i) = index.get(&(track.source_id.as_str(), track.path.as_path())) {
@@ -577,9 +577,13 @@ impl AppModel {
     }
 }
 
-/// A queue entry restored from a reference, not yet matched to the library.
-fn is_stub(track: &Track) -> bool {
-    track.size == 0 && !track.is_radio() && !track.path.as_os_str().is_empty()
+impl Track {
+    /// A queue entry restored from a reference, not yet matched to the library: it has a
+    /// source, a path and an id, but no size, modification time, tags or cover flag, so no
+    /// file or picture can be checked against it yet.
+    pub fn is_stub(&self) -> bool {
+        self.size == 0 && !self.is_radio() && !self.path.as_os_str().is_empty()
+    }
 }
 
 /// The queue as the session stores it: library songs by reference (source

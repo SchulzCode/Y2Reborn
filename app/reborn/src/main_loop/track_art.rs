@@ -28,6 +28,11 @@ pub(super) fn restored_key(track: &Track) -> u64 {
 /// The job for Now Playing's picture of the song a restart brings back, once. The player starts
 /// paused with no decoder open, and the decoder is what publishes a song's picture, so it only
 /// showed after Play. `asked` keeps the key, so a song without a cover is not asked for again.
+///
+/// Not before the library has filled the song in: a restored queue names its songs by reference
+/// (`Track::is_stub`), and a reference has no size, modification time or cover flag, so nothing
+/// can be read for it. The main loop's first pass runs before the library answers, and that
+/// request came back empty on every cold start and was never repeated.
 pub(super) fn restored_job(
     model: &AppModel,
     art: bool,
@@ -36,6 +41,9 @@ pub(super) fn restored_job(
 ) -> Option<artwork::Job> {
     let track = model.current().filter(|t| !t.is_radio())?;
     if art || asked.is_some() || model.generation != 0 || model.playback != PlaybackState::Paused {
+        return None;
+    }
+    if track.is_stub() {
         return None;
     }
     let key = restored_key(track);

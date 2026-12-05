@@ -906,7 +906,16 @@ impl MainLoop {
                 if reply.full && rt.resume_art == Some(reply.thumb) {
                     // The song restored at boot: its cover before the first Play.
                     let song = &rt.model;
+                    let decoded = reply.rgba.is_some();
                     let shown = track_art::restored_picture(song, rt.art, reply.thumb, reply.rgba);
+                    self.log.emit(
+                        Level::Info,
+                        "artwork",
+                        "restored_cover_reply",
+                        "The restored song's cover came back",
+                        None,
+                        json!({"decoded":decoded,"shown":shown.is_some()&&rt.graphics.is_some(),"generation":rt.model.generation,"art_on_screen":rt.art}),
+                    );
                     if let Some((rgba, owner)) = shown.filter(|_| rt.graphics.is_some()) {
                         rt.ui.accent = reborn_ui::art::accent_from_rgba(&rgba);
                         logo = Some((rgba, Some(owner)));
@@ -1022,6 +1031,14 @@ impl MainLoop {
                 if let Some(job) =
                     track_art::restored_job(&rt.model, rt.art, &mut rt.resume_art, &cache)
                 {
+                    self.log.emit(
+                        Level::Info,
+                        "artwork",
+                        "restored_cover_requested",
+                        "The restored song's cover is asked for",
+                        None,
+                        json!({"library_tracks":rt.model.library.tracks.len()}),
+                    );
                     worker.want_cover(job);
                 }
                 if let Some((key, index)) = rt.ui.take_cover_request() {
