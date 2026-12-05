@@ -92,8 +92,9 @@ const HELP: &[Help] = &[
     ),
     help(
         "aac_quality",
-        "Higher sounds better but needs a stronger connection.",
-        "",
+        "High sounds better but needs a stronger connection and uses more battery.",
+        "High encodes the music with more effort and at up to 320 kbit/s. That keeps the processor \
+         busier, so the battery drains faster and the player gets warmer. Standard is the default.",
     ),
     help(
         "ldac_quality",
