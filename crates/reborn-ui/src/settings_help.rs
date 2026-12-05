@@ -468,7 +468,7 @@ fn default_label(key: &str) -> Option<String> {
         "screen_timeout" => crate::timeout_label(d.screen_timeout_seconds).to_owned(),
         "theme" => "Reborn".to_owned(),
         "smooth_scrolling" => on_off(d.smooth_scrolling),
-        "letters_start" => d.fast_scroll.start_label().to_owned(),
+        "letters_start" => d.fast_scroll.start_label(),
         "letters_stay" => d.fast_scroll.stay_label(),
         "letters_album_views" => on_off(d.fast_scroll.album_views),
         "battery_saver" => d.battery_saver.label().to_owned(),
@@ -535,11 +535,8 @@ pub(crate) fn restore(m: &AppModel, key: &str) -> Option<Effect> {
             Effect::SetBatterySaver(d.battery_saver)
         }
         "letters_start" => {
-            differs(s.fast_scroll.letters_start == d.fast_scroll.letters_start)?;
-            Effect::SetFastScroll(reborn_core::FastScroll {
-                letters_start: d.fast_scroll.letters_start,
-                ..s.fast_scroll
-            })
+            differs(s.fast_scroll.level() == d.fast_scroll.level())?;
+            Effect::SetFastScroll(s.fast_scroll.with_level(d.fast_scroll.level()))
         }
         "letters_stay" => {
             differs(s.fast_scroll.letters_stay_ms == d.fast_scroll.letters_stay_ms)?;

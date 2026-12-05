@@ -19,8 +19,10 @@ unmatched release/repeat as cancellation.
 16 x 1,024 bytes per device per poll, preserves cross-device timestamp order,
 and converts records into `NormalizedInput`. Wheel releases and EV_KEY value-2
 wheel events do not count. WheelCadence alone owns the unchanged 8 ms same-
-direction filter and EWMA cadence: four sustained detents permit two steps at
-<=110 ms; six permit three at <=70 ms; ten permit four at <=45 ms. A reversal,
+direction filter and the cadence, the median of the rotation's last five detent gaps
+(`docs/ui/REBORN-WHEEL-CADENCE.md`): four sustained detents permit two steps at
+<=66 ms; Letters Start's gate (Normal: six at <=56 ms) permits three; ten past the gate at
+<=46 ms permit four. A reversal,
 backward timestamp or >=220 ms pause resets. A missing trusted clock uses
 single steps instead of filtering several queued events by receipt time.
 

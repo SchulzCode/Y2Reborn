@@ -2099,7 +2099,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         at(Screen::Customize, "fast_scrolling"),
         |_, m| {
             m.navigation.focus = 2;
-            m.settings.fast_scroll.letters_start = 5;
+            m.settings.fast_scroll = m.settings.fast_scroll.with_level(10);
             m.settings.fast_scroll.album_views = false;
         }
     );

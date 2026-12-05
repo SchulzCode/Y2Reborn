@@ -1,12 +1,14 @@
 //! Input: an action, the wheel and focus, selecting a row.
 use crate::*;
 
-/// A real spin (3 steps: six detents, smoothed under 70 ms apart) shows the
-/// fast-scroll letter; a quick but steady turn (2 steps, under 110 ms) moves
-/// rows. At 2 steps the letter came after four quick detents, so rows could
-/// not be read through at speed; at 4 (ten detents under 45 ms, 9.2.2) two
-/// users could not reach it however hard they spun (Y2Linux #64).
+/// A real spin (3 steps: at Normal six detents with a median gap of 56 ms or less) shows the
+/// fast-scroll letter; a quick but steady turn (2 steps, under 66 ms) moves rows. At 2 steps the
+/// letter came after four quick detents, so rows could not be read through at speed; at 4 (ten
+/// detents under 45 ms, 9.2.2) two users could not reach it however hard they spun (Y2Linux #64).
 const LETTER_SCROLL_STEPS: i32 = 3;
+/// Letter mode moves at most one letter per this long the same way (about seven a second):
+/// recorded fast spins otherwise jumped 20 to 37 letters, the whole alphabet, in one spin.
+const LETTER_PACE: std::time::Duration = std::time::Duration::from_millis(150);
 
 impl Ui {
     pub fn action(&mut self, m: &mut AppModel, tracks: &[Track], action: Action) -> Effect {
@@ -327,11 +329,20 @@ impl Ui {
         // the last one: turning back after overshooting stays by letter.
         let stay = m.settings.fast_scroll.stay();
         let lettered = accelerate && self.fast_scroll_until.is_some_and(|until| now < until);
+        let forward = direction > 0;
+        if lettered && Self::lettered(m) && self.letter_too_soon(now, forward) {
+            // A fast spin's detents come 31 ms apart: one letter each crossed the alphabet in a
+            // second. Within LETTER_PACE of the last letter the same way, a detent only keeps the
+            // letter up; turning back jumps at once (Y2Linux #64, Y2Reborn #256).
+            self.fast_scroll_until = Some(now + stay);
+            return Effect::None;
+        }
         if let Some(target) = lettered
-            .then(|| self.letter_step(m, tracks, direction > 0))
+            .then(|| self.letter_step(m, tracks, forward))
             .flatten()
         {
             self.fast_scroll_until = Some(now + stay);
+            self.letter_step_at = Some((now, forward));
             // At an end one row at a time: a rested wheel wraps as always.
             let jump = target as i32 - m.navigation.focus as i32;
             self.move_focus(m, tracks, if jump == 0 { direction } else { jump });
@@ -354,6 +365,13 @@ impl Ui {
         };
         self.move_focus(m, tracks, if accelerate { suggested } else { direction });
         Effect::None
+    }
+
+    /// A letter jump the same way as the last one came less than `LETTER_PACE` ago.
+    fn letter_too_soon(&self, now: Instant, forward: bool) -> bool {
+        self.letter_step_at.is_some_and(|(at, way)| {
+            way == forward && now.saturating_duration_since(at) < LETTER_PACE
+        })
     }
 
     /// Where a letter jump from the focused row lands (#30), in a list that

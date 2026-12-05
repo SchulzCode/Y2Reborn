@@ -13,6 +13,21 @@ fn arg<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
         .and_then(|i| args.get(i + 1))
         .map(String::as_str)
 }
+/// `fast-scroll [LEVEL 0-12] [STAY_MS] [FOCUS]`: the arguments after the command, in order.
+fn fast_scroll(args: &[String]) -> Result<Command, String> {
+    fn at<T: std::str::FromStr>(args: &[String], index: usize) -> Result<Option<T>, String> {
+        args.get(index)
+            .map(|s| s.parse())
+            .transpose()
+            .map_err(|_| "fast-scroll [LEVEL 0-12] [STAY_MS] [FOCUS]".to_owned())
+    }
+    Ok(Command::FastScroll {
+        level: at(args, 1)?,
+        stay_ms: at(args, 2)?,
+        focus: at(args, 3)?,
+    })
+}
+
 fn number(args: &[String], flag: &str, default: u64) -> Result<u64, String> {
     arg(args, flag)
         .map(|s| {
@@ -64,6 +79,7 @@ fn command(a: &[String]) -> Result<Command, String> {
     }
     Ok(match first{
  "jack"=>Command::Jack{plugged:match next.filter(|s|!s.starts_with("--")){Some("in")=>Some(true),Some("out")=>Some(false),None=>None,_=>return Err("jack in|out".into())}},
+ "fast-scroll"=>fast_scroll(a)?,
  "theme"=>Command::Theme{id:next.filter(|s|!s.starts_with("--")).map(|s|if s=="reborn"{String::new()}else{s.to_owned()})},
  "status"=>Command::Status,"audio"=>Command::Audio,"health"=>Command::Health,"metrics"=>Command::Metrics,"snapshot"=>Command::Snapshot,"diagnose"=>Command::Diagnose,"scan"=>Command::Scan,
  "logs"=>Command::Logs{last:number(a,"--last",100)? as usize,subsystem:arg(a,"--subsystem").map(str::to_owned),level:arg(a,"--level").map(|s|Level::parse(s).ok_or("invalid log level")).transpose()?,since_ms:arg(a,"--since").map(|s|s.trim_end_matches('s').parse::<u64>().map(|n|n.saturating_mul(1000)).map_err(|_|"invalid --since")).transpose()?},
@@ -71,7 +87,7 @@ fn command(a: &[String]) -> Result<Command, String> {
  "input" if next==Some("monitor")=>Command::InputMonitor{seconds:number(a,"--seconds",10)?},
  "action"=>Command::Action{action:match next.ok_or("action name required (select, back, context_menu, home, wheel_down, wheel_up, …)")?{"wheel_down"=>reborn_core::Action::WheelClockwise(1),"wheel_up"=>reborn_core::Action::WheelCounterClockwise(1),name=>serde_json::from_value(json!(name)).map_err(|_|"unknown action")?}},
  "test"=>{if next==Some("list"){Command::Tests}else{let name:Test=serde_json::from_value(json!(next.unwrap_or("baseline"))).map_err(|_|"unknown safe test")?;Command::Test{name,seconds:arg(a,"--seconds").map(|s|s.parse().map_err(|_|"invalid seconds")).transpose()?,saved:arg(a,"--saved").map(|s|s.parse().map_err(|_|"invalid saved id")).transpose()?}}},
- "play"=>Command::Playback{action:PlaybackAction::Play(next.ok_or("track id required")?.parse().map_err(|_|"invalid track id")?)},"pause"=>Command::Playback{action:PlaybackAction::Pause},"resume"=>Command::Playback{action:PlaybackAction::Resume},"stop"=>Command::Playback{action:PlaybackAction::Stop},"next"=>Command::Playback{action:PlaybackAction::Next},"previous"=>Command::Playback{action:PlaybackAction::Previous},"seek"=>Command::Playback{action:PlaybackAction::Seek(next.ok_or("milliseconds required")?.parse().map_err(|_|"invalid seek")?)},"volume"=>Command::Playback{action:PlaybackAction::Volume(next.ok_or("0..100 required")?.parse::<u8>().map_err(|_|"invalid volume")?.min(100))},"output"=>Command::Playback{action:if next==Some("wired"){PlaybackAction::Wired}else{PlaybackAction::Bluetooth(next.ok_or("wired or Bluetooth address required")?.into())}},_=>return Err("Commands: status health metrics snapshot logs events log-level diagnose test list|NAME scan incremental input monitor action NAME play ID pause resume stop next previous seek MS volume N output wired|ADDRESS theme [ID|reborn]".into())})
+ "play"=>Command::Playback{action:PlaybackAction::Play(next.ok_or("track id required")?.parse().map_err(|_|"invalid track id")?)},"pause"=>Command::Playback{action:PlaybackAction::Pause},"resume"=>Command::Playback{action:PlaybackAction::Resume},"stop"=>Command::Playback{action:PlaybackAction::Stop},"next"=>Command::Playback{action:PlaybackAction::Next},"previous"=>Command::Playback{action:PlaybackAction::Previous},"seek"=>Command::Playback{action:PlaybackAction::Seek(next.ok_or("milliseconds required")?.parse().map_err(|_|"invalid seek")?)},"volume"=>Command::Playback{action:PlaybackAction::Volume(next.ok_or("0..100 required")?.parse::<u8>().map_err(|_|"invalid volume")?.min(100))},"output"=>Command::Playback{action:if next==Some("wired"){PlaybackAction::Wired}else{PlaybackAction::Bluetooth(next.ok_or("wired or Bluetooth address required")?.into())}},_=>return Err("Commands: status health metrics snapshot logs events log-level diagnose test list|NAME scan incremental input monitor action NAME fast-scroll [LEVEL] [STAY_MS] [FOCUS] play ID pause resume stop next previous seek MS volume N output wired|ADDRESS theme [ID|reborn]".into())})
 }
 fn run() -> Result<i32, String> {
     let args = std::env::args().skip(1).collect::<Vec<_>>();

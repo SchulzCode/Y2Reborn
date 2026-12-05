@@ -106,8 +106,9 @@ start of a new version, on Home or Now Playing; anywhere else a toast says where
 `crates/reborn-ui/src/fast_scrolling.rs`) has two slider cards drawn as Display's Brightness card
 (`views_settings::slider_card`): Select on a card lets the wheel move it and the setting follows at once, Select or
 Back ends. **Letters Start** (Easiest … Normal … Hardest, seven levels) sets the spin the wheel driver needs before
-it suggests letters (`FastScroll::gate`, `InputManager::set_letter_gate`; Normal = six detents under 70 ms, the
-rule before the setting). **Letters Stay** (0.5–2.0 s in 0.1 s, 0.7 s as it came) is how long the letter stays
+it suggests letters (`FastScroll::gate`, `InputManager::set_letter_gate`; Normal = six detents with a median
+gap of 56 ms or less; levels from recorded spins, `docs/ui/REBORN-WHEEL-CADENCE.md`). In letter mode a letter
+follows the last one the same way after 150 ms at the earliest (`LETTER_PACE`). **Letters Stay** (0.5–2.0 s in 0.1 s, 0.7 s as it came) is how long the letter stays
 after the last detent. **Letters in Album Views** (on): off, Albums and Cover Flow never step by letter and a
 spin moves two albums at most. Buttons & Wheel's row says Normal while all three are as they came, else Changed.
 

@@ -2523,6 +2523,7 @@ fn a_fast_spin_stops_at_the_end_of_a_long_list_before_wrapping() {
     assert_eq!(m.navigation.focus, 501, "an accelerated step never wraps");
     // The wheel rested at the end: one more detent goes to the top.
     ui.last_step = Some(Instant::now() - WRAP_REST);
+    ui.letter_step_at = None; // rested longer than the letter pace too
     ui.model_action(&mut m, Action::WheelClockwise(1));
     assert_eq!(m.navigation.focus, 0);
     assert_eq!(m.navigation.scroll, 0, "the top is in view");
@@ -3886,6 +3887,8 @@ fn wheel_keeps_selection_visible_at_both_ends_of_realistic_library_sizes() {
             "first reversed detent is precise"
         );
         for _ in 0..count {
+            // Each step at least the letter pace after the last (LETTER_PACE).
+            ui.letter_step_at = None;
             ui.model_action(&mut m, Action::WheelCounterClockwise(4));
         }
         assert_eq!((m.navigation.focus, m.navigation.scroll), (0, 0));
@@ -9350,7 +9353,7 @@ fn fast_scrolling_steps_by_letter_and_lingers() {
     assert_eq!(m.navigation.focus, 6, "spin: rows, and the letter shows");
     assert!(ui.fast_scroll_until.is_some());
     assert_eq!(ui.row_letter(&m, &tracks, 6), Some('A'));
-    // Letter mode: one letter per detent, slow or fast.
+    // Letter mode: one letter per detent at a turning pace.
     ui.model_action(&mut m, Action::WheelClockwise(1));
     assert_eq!(
         m.navigation.focus, 12,
@@ -9358,6 +9361,13 @@ fn fast_scrolling_steps_by_letter_and_lingers() {
     );
     // Reborn #91: a letter's first row is at the top, forwards as backwards.
     assert_eq!(m.navigation.scroll, 12, "B at the top");
+    // Y2Linux #64: a fast spin's next detent (31 ms later) keeps B and the letter up; a whole
+    // spin no longer crosses the alphabet.
+    ui.model_action(&mut m, Action::WheelClockwise(4));
+    assert_eq!(m.navigation.focus, 12, "too soon after B: still B");
+    assert!(ui.fast_scroll_until.unwrap() > Instant::now());
+    let (at, forward) = ui.letter_step_at.unwrap();
+    ui.letter_step_at = Some((at - Duration::from_millis(150), forward));
     ui.model_action(&mut m, Action::WheelClockwise(4));
     assert_eq!(m.navigation.focus, 22, "C");
     assert_eq!(m.navigation.scroll, 22, "C at the top");
@@ -9367,18 +9377,24 @@ fn fast_scrolling_steps_by_letter_and_lingers() {
     assert_eq!(m.navigation.scroll, 12, "B at the top");
     // From inside a letter, back goes to its first row, then the one before.
     m.navigation.focus = 17;
+    ui.letter_step_at = None; // turned at a turning pace
     ui.model_action(&mut m, Action::WheelCounterClockwise(1));
     assert_eq!(m.navigation.focus, 12);
+    ui.letter_step_at = None; // turned at a turning pace
     ui.model_action(&mut m, Action::WheelCounterClockwise(1));
     assert_eq!(m.navigation.focus, 2, "A");
+    ui.letter_step_at = None; // turned at a turning pace
     ui.model_action(&mut m, Action::WheelCounterClockwise(1));
     assert_eq!(m.navigation.focus, 0, "Play All, above the letters");
+    ui.letter_step_at = None; // turned at a turning pace
     ui.model_action(&mut m, Action::WheelCounterClockwise(1));
     assert_eq!(m.navigation.focus, 0, "stays at the top");
     // After the last letter: its last row, where the list stops.
     m.navigation.focus = 54;
+    ui.letter_step_at = None;
     ui.model_action(&mut m, Action::WheelClockwise(1));
     assert_eq!(m.navigation.focus, 61, "no letter after F");
+    ui.letter_step_at = None;
     ui.model_action(&mut m, Action::WheelClockwise(1));
     assert_eq!(m.navigation.focus, 61);
     // Each detent kept the letter up; once it lingered out, rows again.

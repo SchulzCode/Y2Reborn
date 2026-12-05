@@ -1896,6 +1896,36 @@ impl MainLoop {
                                 "queued":rt.model.queued_count(),"notice":rt.ui.notice})
                         })
                 }
+                Command::FastScroll {
+                    level,
+                    stay_ms,
+                    focus,
+                } => {
+                    if let Some(row) = focus {
+                        let row = row.min(rt.model.library.tracks.len());
+                        rt.model.navigation.focus = row;
+                        rt.model.navigation.scroll = row;
+                        rt.dirty.mark_render();
+                    }
+                    let mut fast = rt.model.settings.fast_scroll;
+                    if let Some(level) = level {
+                        fast = fast.with_level(level);
+                    }
+                    if let Some(ms) = stay_ms {
+                        fast.letters_stay_ms = ms;
+                    }
+                    let applied = if fast == rt.model.settings.fast_scroll {
+                        Ok(())
+                    } else {
+                        rt.effect(Effect::SetFastScroll(fast)).map(|_| ())
+                    };
+                    applied.map(|_| {
+                        let f = rt.model.settings.fast_scroll;
+                        json!({"level":f.level(),"label":f.start_label(),"gate":f.gate(),
+                            "stay_ms":f.stay().as_millis() as u64,"album_views":f.album_views,
+                            "screen":rt.model.screen,"focus":rt.model.navigation.focus})
+                    })
+                }
                 Command::Theme { id } => {
                     let applied = match id {
                         Some(id) => rt.effect(Effect::SetTheme(id)),

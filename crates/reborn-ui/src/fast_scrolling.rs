@@ -39,10 +39,7 @@ pub(crate) fn rows(m: &AppModel) -> Page {
 /// Where a card's knob stands, 0 to 1.
 pub(crate) fn fraction(f: FastScroll, key: &str) -> f32 {
     match key {
-        START => {
-            f32::from(f.letters_start.min(LETTERS_START_LEVELS - 1))
-                / f32::from(LETTERS_START_LEVELS - 1)
-        }
+        START => f32::from(f.level()) / f32::from(LETTERS_START_LEVELS - 1),
         _ => {
             f32::from(f.stay().as_millis() as u16 - LETTERS_STAY_MIN_MS)
                 / f32::from(LETTERS_STAY_MAX_MS - LETTERS_STAY_MIN_MS)
@@ -91,7 +88,7 @@ impl Ui {
         let f = m.settings.fast_scroll;
         let (current, min, max, step) = match slider {
             Slider::Start => (
-                u16::from(f.letters_start),
+                u16::from(f.level()),
                 0,
                 u16::from(LETTERS_START_LEVELS - 1),
                 1,
@@ -105,10 +102,7 @@ impl Ui {
         };
         match range_slider_input(action, current, min, max, step) {
             RangeAction::Value(value) => Some(Effect::SetFastScroll(match slider {
-                Slider::Start => FastScroll {
-                    letters_start: value as u8,
-                    ..f
-                },
+                Slider::Start => f.with_level(value as u8),
                 Slider::Stay => FastScroll {
                     letters_stay_ms: value,
                     ..f
@@ -173,7 +167,7 @@ mod tests {
         let Effect::SetFastScroll(f) = harder else {
             panic!("{harder:?}")
         };
-        assert_eq!((f.letters_start, f.start_label()), (4, "Firm"));
+        assert_eq!((f.level(), f.start_label().as_str()), (7, "+1"));
         m.settings.fast_scroll = f;
         assert_eq!(ui.fast_scroll_input(&m, Action::Select), Some(Effect::None));
         assert_eq!(ui.adjusting_fast, None);

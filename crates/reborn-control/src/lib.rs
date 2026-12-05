@@ -78,6 +78,14 @@ pub enum Command {
     Action {
         action: reborn_core::Action,
     },
+    /// Fast Scrolling's settings, optionally set first (device tests of the wheel's levels):
+    /// Letters Start 0 to 12, Letters Stay in milliseconds, and the list row to start from (at
+    /// the top of the screen). Answers with the focus.
+    FastScroll {
+        level: Option<u8>,
+        stay_ms: Option<u16>,
+        focus: Option<usize>,
+    },
     /// List installed skins; with `id`, switch to it ("" = Reborn's own look).
     Theme {
         id: Option<String>,

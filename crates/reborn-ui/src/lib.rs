@@ -534,6 +534,8 @@ pub struct Ui {
     pub power_hold: Option<Instant>,
     /// Fast list scrolling shows the current letter until this moment.
     pub fast_scroll_until: Option<Instant>,
+    /// The last letter jump and its direction (forward): letters keep `LETTER_PACE` apart.
+    pub(crate) letter_step_at: Option<(Instant, bool)>,
     /// The last wheel or arrow step in a list, even one held at its end: a
     /// long list wraps around only after the wheel rested there (`WRAP_REST`).
     last_step: Option<Instant>,
