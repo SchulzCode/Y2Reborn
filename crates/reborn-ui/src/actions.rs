@@ -1,7 +1,7 @@
 //! Input: an action, the wheel and focus, selecting a row.
 use crate::*;
 
-/// A real spin (3 steps: at Normal six detents with a median gap of 56 ms or less) shows the
+/// A real spin (3 steps: at Normal six detents at a spin speed of 54 ms or less) shows the
 /// fast-scroll letter; a quick but steady turn (2 steps, under 66 ms) moves rows. At 2 steps the
 /// letter came after four quick detents, so rows could not be read through at speed; at 4 (ten
 /// detents under 45 ms, 9.2.2) two users could not reach it however hard they spun (Y2Linux #64).

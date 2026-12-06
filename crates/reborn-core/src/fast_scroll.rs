@@ -13,26 +13,26 @@ pub const LETTERS_STAY_MIN_MS: u16 = 500;
 pub const LETTERS_STAY_MAX_MS: u16 = 2_000;
 pub const LETTERS_STAY_STEP_MS: u16 = 100;
 
-/// Per level (Easier to Harder): the median detent gap a spin must reach, microseconds, and the
-/// detents of one rotation it needs. The click wheel sends detents on a 10.2 ms grid, 30.7 ms
-/// apart at the fastest, so each limit sits between two grid steps (87 = at most 81.8 ms, 56 = at
-/// most 51.1 ms). From spins recorded on a player (docs/ui/REBORN-WHEEL-CADENCE.md): quick spins
-/// meant for rows never reach Normal; a fast spin reaches it at the sixth detent, Firm at the
-/// eighth, and Hardest only on a long flat-out spin.
+/// Per level (Easier to Harder): the spin speed a spin must reach (the mean of the middle three
+/// of its last five detent gaps), microseconds, and the detents of one rotation it needs. Spaced
+/// so each level is a step of its own, from spins on the click wheel's 10.2 ms grid
+/// (docs/ui/REBORN-WHEEL-CADENCE.md): no level turns a careful row-by-row turn into letters;
+/// Normal turns about one quick row turn in fifteen into letters and nine fast spins in ten;
+/// Hardest only a long flat-out spin.
 const GATES: [(u64, u32); LETTERS_START_LEVELS as usize] = [
-    (97_000, 4),
-    (87_000, 4),
-    (87_000, 5),
-    (77_000, 5),
-    (66_000, 5),
-    (66_000, 6),
-    (56_000, 6),
-    (56_000, 7),
-    (56_000, 8),
-    (46_000, 8),
+    (80_000, 4),
+    (64_000, 4),
+    (60_000, 4),
+    (56_000, 4),
+    (54_000, 4),
+    (54_000, 5),
+    (54_000, 6),
+    (50_000, 6),
+    (50_000, 7),
+    (46_000, 7),
     (46_000, 10),
-    (46_000, 12),
-    (36_000, 12),
+    (44_000, 10),
+    (36_000, 10),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,7 +63,7 @@ impl Default for FastScroll {
 }
 
 impl FastScroll {
-    /// The spin Letters Start asks for: (median detent gap at most, detents at least).
+    /// The spin Letters Start asks for: (spin speed at most, detents at least).
     pub fn gate(self) -> (u64, u32) {
         GATES[usize::from(self.level())]
     }
@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn the_default_is_normal() {
         let d = FastScroll::default();
-        assert_eq!(d.gate(), (56_000, 6));
+        assert_eq!(d.gate(), (54_000, 6));
         assert_eq!(d.stay(), std::time::Duration::from_millis(700));
         assert_eq!(
             (d.start_label().as_str(), d.stay_label().as_str()),
@@ -143,7 +143,7 @@ mod tests {
             letters_stay_ms: 9_000,
             ..FastScroll::default()
         };
-        assert_eq!(wild.gate(), (36_000, 12));
+        assert_eq!(wild.gate(), (36_000, 10));
         assert_eq!(wild.stay_label(), "2.0 s");
     }
 

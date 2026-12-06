@@ -27,18 +27,20 @@ pub const WHEEL_DUPLICATE_US: u64 = 8_000;
 pub const WHEEL_RESET_US: u64 = 220_000;
 /// Detents of one sustained rotation before any acceleration is considered.
 pub const WHEEL_ACCELERATION_AFTER: u32 = 4;
-/// The spin that suggests 3 or 4 steps (the UI's letters) at Normal: six detents whose recent
-/// gaps have a median of 56 ms or less. Settings > Buttons & Wheel > Fast Scrolling > Letters
-/// Start moves it.
-pub const LETTER_GATE: (u64, u32) = (56_000, 6);
+/// The spin that suggests 3 or 4 steps (the UI's letters) at Normal: six detents at a spin speed
+/// of 54 ms or less. Settings > Buttons & Wheel > Fast Scrolling > Letters Start moves it.
+pub const LETTER_GATE: (u64, u32) = (54_000, 6);
 /// A sustained rotation faster than this moves two rows per detent (one row per detent at a
 /// careful pace, Y2Linux #64).
 pub const WHEEL_DOUBLE_STEP_US: u64 = 66_000;
-/// The gaps the spin's speed is the median of. The APT32F scans every 10.2 ms and sends a detent
+/// The gaps the spin's speed is taken from. The APT32F scans every 10.2 ms and sends a detent
 /// 3 scans apart at the fastest (30.7 ms); a fast human spin also has a 100-200 ms gap every 3 to
-/// 5 detents. An average of the gaps kept those hitches and sat at 55-65 ms on a flat-out spin,
+/// 5 detents. An average of all gaps kept those hitches and sat at 55-65 ms on a flat-out spin,
 /// so a gate near it came late or never (Y2Linux #64, Letters Start at Firm). The median of the
-/// last five ignores them. Recorded spins: docs/ui/REBORN-WHEEL-CADENCE.md.
+/// last five (9.3.57) ignored them but always fell on the wheel's grid, so levels could only
+/// differ at 36, 46, 56 or 66 ms and most of the thirteen felt the same. The mean of the middle
+/// three of the last five drops the hitch and the quickest gap and lies between grid steps.
+/// Spins: docs/ui/REBORN-WHEEL-CADENCE.md.
 const WHEEL_SPEED_GAPS: usize = 5;
 
 /// Deliberate, cadence-based wheel acceleration over kernel event timestamps.
@@ -50,7 +52,8 @@ const WHEEL_SPEED_GAPS: usize = 5;
 pub struct WheelCadence {
     last: Option<(bool, u64)>,
     streak: u32,
-    /// The median of the rotation's last `WHEEL_SPEED_GAPS` detent gaps, microseconds.
+    /// The spin speed: the mean of the middle three of the rotation's last `WHEEL_SPEED_GAPS`
+    /// detent gaps, microseconds.
     interval_us: u64,
     /// The rotation's last gaps, newest at `streak - 2` modulo the length; 0 = none yet.
     gaps: [u64; WHEEL_SPEED_GAPS],
@@ -90,15 +93,20 @@ impl WheelCadence {
         }
         self.streak = self.streak.saturating_add(1);
         self.gaps[(self.streak as usize - 2) % WHEEL_SPEED_GAPS] = gap;
-        self.interval_us = self.median_gap();
+        self.interval_us = self.spin_speed();
         Some(self.steps())
     }
-    /// The median of the gaps seen so far (at most the last `WHEEL_SPEED_GAPS`); of an even
-    /// count, the slower middle one, so a spin is never called faster than it was.
-    fn median_gap(&self) -> u64 {
+    /// The spin speed of the gaps seen so far (at most the last `WHEEL_SPEED_GAPS`): without the
+    /// quickest and the slowest, their mean; of fewer than three, the slowest, so a spin is never
+    /// called faster than it was.
+    fn spin_speed(&self) -> u64 {
         let mut seen: Vec<u64> = self.gaps.iter().copied().filter(|&g| g > 0).collect();
         seen.sort_unstable();
-        seen.get(seen.len() / 2).copied().unwrap_or(0)
+        match seen.len() {
+            0 => 0,
+            n @ 1..=2 => seen[n - 1],
+            n => seen[1..n - 1].iter().sum::<u64>() / (n as u64 - 2),
+        }
     }
     fn restart(&mut self) -> u8 {
         self.streak = 1;
@@ -375,7 +383,7 @@ impl InputManager {
         self.hold = hold;
     }
 
-    /// The spin (median detent gap at most, detents at least) that suggests letters.
+    /// The spin (spin speed at most, detents at least) that suggests letters.
     pub fn set_letter_gate(&mut self, gate: (u64, u32)) {
         self.letter_gate = gate;
     }
@@ -2155,7 +2163,7 @@ mod tests {
 
     #[test]
     fn the_letter_gate_decides_when_a_spin_suggests_letters() {
-        // Eight detents 51 ms apart (five scans of the wheel): past Normal (56 ms, six detents).
+        // Eight detents 51 ms apart (five scans of the wheel): past Normal (54 ms, six detents).
         let spin = |gate| {
             let mut cadence = WheelCadence {
                 gate,
@@ -2167,9 +2175,9 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(spin(LETTER_GATE), 3);
-        // Harder (46 ms, eight detents): rows only. Easiest (87 ms, four): letters.
+        // Harder (46 ms, eight detents): rows only. Easiest (80 ms, four): letters.
         assert_eq!(spin((46_000, 8)), 2);
-        assert_eq!(spin((87_000, 4)), 3);
+        assert_eq!(spin((80_000, 4)), 3);
         // A careful pace (82 ms) moves one row per detent (Y2Linux #64), not two.
         let mut careful = WheelCadence::default();
         let most = (0..12)
@@ -2195,8 +2203,8 @@ mod tests {
     fn a_recorded_spin_with_hitches_reaches_the_hard_gates() {
         // A flat-out spin recorded on a player (ms): the wheel's 31-71 ms steps with a 100-150 ms
         // hitch every few detents. The average of the gaps kept the hitches and never got under
-        // 9.3.54's Hardest (45 ms), and its Firm came at the 17th detent (Y2Linux #64); the median
-        // of the last five sees the spin's own pace (levels +2 and +4 of 13).
+        // 9.3.54's Hardest (45 ms), and its Firm came at the 17th detent (Y2Linux #64); the middle
+        // three of the last five see the spin's own pace (Normal, +2 and Hardest of 13).
         let gaps = [
             51, 51, 61, 102, 71, 153, 51, 51, 71, 51, 51, 71, 51, 122, 30, 30, 71, 30, 30, 71, 30,
             153, 30, 61, 30, 40,
@@ -2214,8 +2222,37 @@ mod tests {
             })
         };
         // Detent numbers count the first one (position + 2).
-        assert_eq!(first_letters((56_000, 8)).map(|i| i + 2), Some(11), "+2");
-        assert_eq!(first_letters((46_000, 10)).map(|i| i + 2), Some(19), "+4");
+        assert_eq!(
+            first_letters(LETTER_GATE).map(|i| i + 2),
+            Some(12),
+            "Normal"
+        );
+        assert_eq!(first_letters((50_000, 7)).map(|i| i + 2), Some(19), "+2");
+        assert_eq!(
+            first_letters((36_000, 10)).map(|i| i + 2),
+            Some(20),
+            "Hardest"
+        );
+    }
+
+    #[test]
+    fn the_spin_speed_lies_between_the_wheels_grid_steps() {
+        // Gaps of five and six scans in turn (51 and 61 ms): their median is one of the two, so
+        // 54 and 56 ms were the same gate; the middle three average 54.3 ms, so they differ.
+        let first_letters = |gate| {
+            let mut cadence = WheelCadence {
+                gate,
+                ..WheelCadence::default()
+            };
+            let mut at = 0;
+            cadence.detent(true, at);
+            (0..12).position(|i| {
+                at += if i % 2 == 0 { 51_000 } else { 61_000 };
+                cadence.detent(true, at).is_some_and(|steps| steps >= 3)
+            })
+        };
+        assert_eq!(first_letters((56_000, 6)).map(|i| i + 2), Some(6));
+        assert_eq!(first_letters((54_000, 6)), None);
     }
 
     #[test]

@@ -29,39 +29,66 @@ first detent seeds a low average, so it worked.
 - **Rows:** two rows per detent at any average under 110 ms, so a quick spin meant for rows moved 45
   rows for 32 detents.
 
+## The rule in 9.3.57
+
+Speed was the median of the rotation's last five gaps, which drops the hitches. Letters Start had
+13 levels from Easiest (97 ms, 4 detents) to Hardest (36 ms, 12). A letter follows the last one the
+same way after 150 ms at the earliest (`LETTER_PACE`), and two rows per detent come only under 66 ms
+(`WHEEL_DOUBLE_STEP_US`). The seven levels of 9.3.54 to 9.3.56 are saved as `letters_start` 0 to 6
+and read as level `2 * letters_start`; a level is saved as half of it there too (odd levels also in
+`letters_start_odd`), so an older version after Restore Previous System reads a nearby level.
+
+## Replayed on a player (2026-12-06)
+
+The spins of 2026-12-05 were gone, so spins were made on the wheel's grid: gaps of whole scans
+(10.2 ms) with a 100–200 ms hitch every 3 to 5 detents on a quick spin. Six kinds: careful (8–14 scans
+a gap), quick row turns (5–7), brisk turns (4–6), fast spins (3–7, 18–32 detents), flat-out (3–4,
+30–55 detents), and spins followed by a turn back or a slow step after 0.25–0.7 s. They were written
+into `/dev/input/event3` of a player in Songs at their timing, and the focus read back.
+
+- A host model of `WheelCadence` and the wheel's letter rule gave the same end row for all 468
+  replays (13 levels × 36 spins, Letters Stay 0.7 s). Its numbers below are from 150 to 300 spins
+  of each kind.
+- **The 13 levels acted as about four.** The median always falls on the grid (30.7, 40.9, 51.1 …
+  ms), so a gate can only differ at 36, 46, 56 or 66 ms; levels sharing one differ only in detents,
+  which a spin hardly notices. Easiest to -1 took every quick row turn as letters, Normal to +2 took
+  25–36 % of them, and +3 to +5 took none and 59–67 % of the fast spins.
+- **Easiest turned 26 % of careful row-by-row turns into letters** (97 ms is slower than a careful
+  turn's quicker gaps).
+- **Letter pace:** a flat-out spin of 2–3 s crosses 8 to 14 letters, a fast one 4 to 8. Pace 150
+  and 200 ms differ by one letter at most; the hitches set the pace more than the limit does.
+- **Letters Stay** works as made: a turn back or a slow step after a spin stays by letter when the
+  pause is shorter than Letters Stay (at 0.5 s, pauses of 0.55–0.7 s became rows again).
+
 ## The rule since then
 
-- **Speed** is the median of the rotation's last five gaps (of an even count the slower middle
-  one). The hitches drop out.
-- **Letters Start**, 13 levels (median at most, detents at least), each limit between two scan
-  steps. "Reached" counts the 22 recorded spins of four or more detents (11 of them long and fast,
-  the rest short or meant for rows):
+- **Speed** is the mean of the middle three of the rotation's last five gaps: the hitch and the
+  quickest gap drop out, and the speed lies between grid steps (gaps of 51 and 61 ms in turn are
+  54.3 ms), so a level can sit anywhere.
+- **Letters Start**, 13 levels spaced to rise evenly, Normal chosen so a quick row turn stays rows
+  and a fast spin still gets letters. Per level the share of spins that reach letters, and the
+  detent of the first letter on a fast / flat-out spin (model, 300 spins of each kind):
 
-  | Level   | Gate      | Reached | First letter (detent) on the long fast spins |
-  |---------|-----------|---------|----------------------------------------------|
-  | Easiest | 97 ms, 4  | 22      | 4                                            |
-  | -5      | 87 ms, 4  | 22      | 4                                            |
-  | -4      | 87 ms, 5  | 21      | 5                                            |
-  | -3      | 77 ms, 5  | 19      | 5                                            |
-  | -2      | 66 ms, 5  | 19      | 5–6                                          |
-  | -1      | 66 ms, 6  | 19      | 6                                            |
-  | Normal  | 56 ms, 6  | 17      | 6–11                                         |
-  | +1      | 56 ms, 7  | 17      | 7–13                                         |
-  | +2      | 56 ms, 8  | 12      | 8–13                                         |
-  | +3      | 46 ms, 8  | 11      | 8–29                                         |
-  | +4      | 46 ms, 10 | 11      | 10–29                                        |
-  | +5      | 46 ms, 12 | 10      | 12–29                                        |
-  | Hardest | 36 ms, 12 | 8       | 12–22, only flat-out spins                   |
+  | Level   | Gate      | Careful | Quick rows | Brisk | Fast | Flat-out | First letter |
+  |---------|-----------|---------|------------|-------|------|----------|--------------|
+  | Easiest | 80 ms, 4  | 0 %     | 100 %      | 100 % | 100 %| 100 %    | 5 / 5        |
+  | -5      | 64 ms, 4  | 0 %     | 91 %       | 100 % | 100 %| 100 %    | 5 / 5        |
+  | -4      | 60 ms, 4  | 0 %     | 65 %       | 99 %  | 99 % | 100 %    | 5 / 5        |
+  | -3      | 56 ms, 4  | 0 %     | 42 %       | 97 %  | 97 % | 100 %    | 5 / 5        |
+  | -2      | 54 ms, 4  | 0 %     | 30 %       | 92 %  | 94 % | 100 %    | 5 / 5        |
+  | -1      | 54 ms, 5  | 0 %     | 14 %       | 87 %  | 92 % | 100 %    | 7 / 6        |
+  | Normal  | 54 ms, 6  | 0 %     | 7 %        | 81 %  | 91 % | 100 %    | 9 / 7        |
+  | +1      | 50 ms, 6  | 0 %     | 0 %        | 58 %  | 81 % | 100 %    | 11 / 7       |
+  | +2      | 50 ms, 7  | 0 %     | 0 %        | 52 %  | 79 % | 100 %    | 12 / 8       |
+  | +3      | 46 ms, 7  | 0 %     | 0 %        | 25 %  | 62 % | 100 %    | 13 / 8       |
+  | +4      | 46 ms, 10 | 0 %     | 0 %        | 14 %  | 52 % | 100 %    | 16 / 11      |
+  | +5      | 44 ms, 10 | 0 %     | 0 %        | 3 %   | 34 % | 100 %    | 16 / 11      |
+  | Hardest | 36 ms, 10 | 0 %     | 0 %        | 0 %   | 8 %  | 96 %     | 18 / 14      |
 
-  No spin meant for rows reaches Normal or harder. The seven levels of 9.3.54 to 9.3.56 are saved
-  as `letters_start` 0 to 6 and read as level `2 * letters_start` (Firm, 4, is +2); a level is
-  saved as half of it there too (odd levels also in `letters_start_odd`), so an older version
-  after Restore Previous System reads a nearby level.
-- **Two rows per detent** only under 66 ms (`WHEEL_DOUBLE_STEP_US`); a careful pace is one row each.
-- **Letter pace:** a letter follows the last one the same way after 150 ms at the earliest
-  (`LETTER_PACE`, about seven a second). The detents between keep the letter up. Turning back jumps
-  at once, and a slow turn (over 150 ms a detent) is still one letter per detent. A recorded fast
-  spin now crosses 7 to 10 letters instead of the alphabet.
+  The 9.3.57 Normal (median, 56 ms, 6) took 36 % of quick row turns as letters and 97 % of fast
+  spins; this one takes 7 % and 91 %.
+- Letter pace (150 ms), two rows per detent under 66 ms and Letters Stay (0.7 s) stay as they were.
+  The saved level keeps its number.
 
 Device test: `rebornctl fast-scroll [LEVEL] [STAY_MS] [FOCUS]` sets the level (and puts the focus on a
 row) and answers with the focus; the recorded spins are replayed into `/dev/input/event3` at their
