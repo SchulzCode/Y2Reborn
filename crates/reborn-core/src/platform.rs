@@ -164,17 +164,21 @@ pub fn headset_hold_since(
 /// C2/C3 (measured on battery: no deep entry with Wi-Fi associated, 74% C3 with
 /// the radio off). Power it down at runtime, never touching the saved
 /// preference, when the player is dark on battery and nothing needs the
-/// network: local playback does not (Y2Linux power plan 2026-12, 3b: a
-/// powered radio cost about 15 mA during dark wired playback); a stream
-/// (internet radio) does. Scrobbles wait in their queue for the next wake.
+/// network: local playback to the jack or the speaker does not (Y2Linux power
+/// plan 2026-12, 3b: a powered radio cost about 15 mA during dark wired
+/// playback); a stream (internet radio) does. Scrobbles wait in their queue for
+/// the next wake. `in_use` also covers playback to Bluetooth headphones: the
+/// shared radio chip stalls their stream for 0.4-0.7 s whenever Wi-Fi powers up
+/// again (the screen wake, Y2Reborn #265), and their link keeps the BTIF clock
+/// and deep idle busy anyway, so the radio stays on as before 9.3.54.
 pub fn wifi_idle_power_down(
     dark_secs: u64,
     wifi_on: bool,
-    streaming: bool,
+    in_use: bool,
     on_battery: bool,
     busy: bool,
 ) -> bool {
-    wifi_on && on_battery && !streaming && !busy && dark_secs >= WIFI_IDLE_OFF_SECS
+    wifi_on && on_battery && !in_use && !busy && dark_secs >= WIFI_IDLE_OFF_SECS
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -675,7 +679,7 @@ mod tests {
     }
 
     #[test]
-    fn wifi_powers_down_when_dark_on_battery_unless_a_stream_or_task_needs_it() {
+    fn wifi_powers_down_when_dark_on_battery_unless_a_stream_headphones_or_task_need_it() {
         let long = WIFI_IDLE_OFF_SECS;
         assert!(wifi_idle_power_down(long, true, false, true, false));
         assert!(!wifi_idle_power_down(long - 1, true, false, true, false));

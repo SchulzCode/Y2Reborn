@@ -21,13 +21,16 @@ impl Runtime {
         if self.headless || self.wifi_idle_off || self.wifi_idle_failed {
             return;
         }
+        // Music to Bluetooth headphones keeps Wi-Fi: powering it up again at the screen wake
+        // stalls their stream on the shared radio chip (Y2Reborn #265).
+        let headphones = playing && matches!(self.model.output, AudioOutput::Bluetooth(_));
         let busy = self.model.platform.busy.is_some() || self.ui.wifi.scan.active();
         let on_battery =
             self.model.platform.battery.charging == reborn_core::platform::ChargingState::OnBattery;
         if !reborn_core::platform::wifi_idle_power_down(
             since.elapsed().as_secs(),
             self.wifi_state.enabled,
-            streaming,
+            streaming || headphones,
             on_battery,
             busy,
         ) {
