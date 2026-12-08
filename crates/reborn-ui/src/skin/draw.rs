@@ -777,8 +777,10 @@ fn nodes(c: &mut Canvas, s: &Scene, list: &[Node], ox: f32, oy: f32, row: Option
 }
 
 /// A spinning cover (`spin`, Y2Linux #170): turned by the song's position, so it turns back when
-/// rewound and rests when paused; a station has no position and keeps still.
-fn spin_art(c: &mut Canvas, s: &Scene, start: usize, b: Bx, rpm: f32) {
+/// rewound and rests when paused; a station has no position and keeps still. A round cover's corner
+/// masks stay as they are: a circle looks the same at every angle, and turned masks showed their
+/// edges as a faint square around it (seen on the player, test build 312).
+fn spin_art(c: &mut Canvas, s: &Scene, start: usize, b: Bx, rpm: f32, radius: f32) {
     if s.m.current().is_none_or(Track::is_radio) {
         return;
     }
@@ -794,7 +796,14 @@ fn spin_art(c: &mut Canvas, s: &Scene, start: usize, b: Bx, rpm: f32) {
         x: b.x + b.w / 2.,
         y: b.y + b.h / 2.,
     };
-    turn(&mut c.draw[start..], t, 0., 0.);
+    let round = radius * 2. >= b.w;
+    let bg = s.skin.bg();
+    for q in c.draw[start..]
+        .iter_mut()
+        .filter(|q| !(round && q.tex == Tex::Mask && q.color == bg))
+    {
+        turn(std::slice::from_mut(q), t, 0., 0.);
+    }
     if playing {
         c.animated = true;
     }
@@ -1219,7 +1228,7 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
                 }
             }
             if *spin != 0. && *source == ArtSource::Current {
-                spin_art(c, s, start, b, *spin);
+                spin_art(c, s, start, b, *spin, *radius);
             }
         }
         El::List {

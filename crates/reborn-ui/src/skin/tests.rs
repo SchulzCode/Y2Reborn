@@ -1816,6 +1816,13 @@ fn a_spinning_cover_turns_by_the_songs_position() {
     let close = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
     assert!(close(w[0], [200., 100.]), "{w:?}");
     assert!(!ui.animating(), "a paused cover rests");
+    // A round cover's corner masks keep still: turned, their edges showed as a square around it.
+    let masks: Vec<_> = ui
+        .draw(&m, &tracks, true)
+        .into_iter()
+        .filter(|q| q.tex == reborn_graphics::Tex::Mask && q.color == 0xFFFF_FFFF)
+        .collect();
+    assert!(!masks.is_empty() && masks.iter().all(|q| q.warp.is_none()));
     // A whole turn later it stands as at 250 ms; rewound, it turns back.
     m.position_ms = 1_250;
     assert!(close(art(&ui, &m).warp.unwrap().corners[0], [200., 100.]));
