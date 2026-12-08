@@ -2,7 +2,7 @@
 //! recolours Reborn's own drawing for the screens a skin leaves to Reborn.
 use super::{
     atlas::{Font, Glyph},
-    Align, ArtSource, Bx, Case, El, FillMode, Flag, FontRef, IconRef, IndicatorLook, Level,
+    Align, ArtSource, Band, Bx, Case, El, FillMode, Flag, FontRef, IconRef, IndicatorLook, Level,
     ListSource, NativePart, Node, Paint, Palette, Scroll, Seg, Skin, Sliced, Turn, Var, LAYOUTS,
 };
 use crate::{
@@ -60,6 +60,21 @@ pub(crate) struct Sheet<'a> {
 
 /// A list's rows to draw, how many it has, the focused one and the first in view.
 type Window = (Vec<Item>, usize, Option<usize>, usize);
+
+/// A list's first rows that play the whole list (Y2Reborn #253).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HeaderRow {
+    PlayAll,
+    ShuffleAll,
+}
+
+fn header_row(item: &Item) -> Option<HeaderRow> {
+    match item.key.as_str() {
+        crate::play_options::PLAY_ALL | crate::catalog::SEARCH_PLAY_ALL => Some(HeaderRow::PlayAll),
+        crate::play_options::SHUFFLE_ALL => Some(HeaderRow::ShuffleAll),
+        _ => None,
+    }
+}
 
 struct Row<'a> {
     item: &'a Item,
@@ -150,9 +165,11 @@ impl Scene<'_> {
             Flag::Checked => row.is_some_and(|r| r.item.kind == RowKind::Check(true)),
             Flag::Chevron => row.is_some_and(|r| r.item.kind == RowKind::Chevron),
             Flag::HasDetail => row.is_some_and(|r| !r.item.secondary.is_empty()),
-            Flag::RowArt => {
-                row.is_some_and(|r| r.item.art.is_some() || self.row_station(r).is_some())
-            }
+            Flag::RowArt => row.is_some_and(|r| {
+                r.item.art.is_some()
+                    || self.row_station(r).is_some()
+                    || self.header_picture(r).is_some()
+            }),
             // A song of the album shown, as Reborn's own album page numbers it (Y2Linux #75).
             Flag::Numbered => {
                 m.screen == Screen::Album && self.row_song(row).is_some_and(|t| t.track > 0)
@@ -167,6 +184,34 @@ impl Scene<'_> {
                 .is_some_and(|name| self.keys.contains(name)),
             Flag::VolumeWheel => self.ui.volume_wheel,
             Flag::VolumeButtons => !self.ui.volume_wheel,
+            // Where the sound goes, as `{output}` names it (Y2Reborn #267).
+            Flag::OutputHeadphones => {
+                matches!(m.output, reborn_core::AudioOutput::Wired) && !m.speaker_active
+            }
+            Flag::OutputSpeaker => {
+                matches!(m.output, reborn_core::AudioOutput::Wired) && m.speaker_active
+            }
+            Flag::OutputBluetooth => matches!(m.output, reborn_core::AudioOutput::Bluetooth(_)),
+            // A computer is attached and the files are open to it, as the status icons show it
+            // (Y2Reborn #268).
+            Flag::Usb => matches!(
+                m.platform.snapshot.usb,
+                UsbTransfer::Ready | UsbTransfer::Copying
+            ),
+            Flag::UsbCopying => m.platform.snapshot.usb == UsbTransfer::Copying,
+            Flag::PlayAll => row.is_some_and(|r| header_row(r.item) == Some(HeaderRow::PlayAll)),
+            Flag::ShuffleAll => {
+                row.is_some_and(|r| header_row(r.item) == Some(HeaderRow::ShuffleAll))
+            }
+        }
+    }
+
+    /// The skin's picture for a Play All or Shuffle All row (`images.play_all`,
+    /// `images.shuffle_all`, Y2Reborn #253).
+    fn header_picture(&self, r: &Row) -> Option<[u16; 4]> {
+        match header_row(r.item)? {
+            HeaderRow::PlayAll => self.skin.play_all,
+            HeaderRow::ShuffleAll => self.skin.shuffle_all,
         }
     }
 
@@ -381,6 +426,12 @@ impl Scene<'_> {
                 .map(|p| f32::from(p.min(100)) / 100.)
                 .unwrap_or(0.),
             Level::Brightness => f32::from(m.settings.brightness.min(100)) / 100.,
+            Level::Heard(band) => self.ui.wave_levels().map_or(0., |l| match band {
+                None => l.bass.max(l.mid).max(l.high),
+                Some(Band::Bass) => l.bass,
+                Some(Band::Mid) => l.mid,
+                Some(Band::High) => l.high,
+            }),
         }
     }
 
@@ -725,6 +776,45 @@ fn nodes(c: &mut Canvas, s: &Scene, list: &[Node], ox: f32, oy: f32, row: Option
     }
 }
 
+/// A spinning cover (`spin`, Y2Linux #170): turned by the song's position, so it turns back when
+/// rewound and rests when paused; a station has no position and keeps still.
+fn spin_art(c: &mut Canvas, s: &Scene, start: usize, b: Bx, rpm: f32) {
+    if s.m.current().is_none_or(Track::is_radio) {
+        return;
+    }
+    let playing = matches!(
+        s.m.playback,
+        PlaybackState::Playing | PlaybackState::Buffering
+    );
+    let seconds = spin_position_ms(s.ui, s.m.position_ms, playing) / 1000.;
+    let turns = f64::from(rpm) / 60. * seconds;
+    let angle = (turns.fract() * std::f64::consts::TAU) as f32;
+    let t = Turn {
+        angle,
+        x: b.x + b.w / 2.,
+        y: b.y + b.h / 2.,
+    };
+    turn(&mut c.draw[start..], t, 0., 0.);
+    if playing {
+        c.animated = true;
+    }
+}
+
+/// The playing position now: the last one read, carried on by the clock while the song plays
+/// (a spinning cover would jump from one position update to the next).
+fn spin_position_ms(ui: &Ui, position_ms: u64, playing: bool) -> f64 {
+    let now = Instant::now();
+    match ui.spin_clock.get() {
+        Some((read, at)) if read == position_ms && playing => {
+            position_ms as f64 + now.duration_since(at).as_secs_f64() * 1000.
+        }
+        _ => {
+            ui.spin_clock.set(Some((position_ms, now)));
+            position_ms as f64
+        }
+    }
+}
+
 /// Turn quads about the element's point (`Turn`, in the element's coordinates at `ox oy`): each
 /// becomes a warped quad with the same texture, which the renderer draws as two triangles.
 fn turn(quads: &mut [Quad], t: Turn, ox: f32, oy: f32) {
@@ -1021,6 +1111,10 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
         } => {
             let b = at(*b, ox, oy);
             let v = s.level(*level).clamp(0., 1.);
+            // A meter moves while music is heard (Y2Linux #170).
+            if matches!(level, Level::Heard(_)) && s.ui.wave_levels().is_some() {
+                c.animated = true;
+            }
             if let Some((src, slice)) = track_picture {
                 picture(c, *src, *slice, b, s.paint(Paint::Fixed(0xFFFF_FFFF)));
             } else if let Some(t) = track {
@@ -1056,9 +1150,15 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
                 c.disc(cx, cy, *r, s.paint(*paint));
             }
         }
-        El::Art { b, source, radius } => {
+        El::Art {
+            b,
+            source,
+            radius,
+            spin,
+        } => {
             let b = at(*b, ox, oy);
             let tint = s.paint(Paint::Fixed(0xFFFF_FFFF));
+            let start = c.draw.len();
             match source {
                 ArtSource::Current => {
                     if s.has_art && s.m.current().is_some() {
@@ -1101,14 +1201,25 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
                     }
                 }
                 ArtSource::Row => {
-                    let track = row
-                        .and_then(|r| r.item.art)
-                        .and_then(|i| s.tracks.get(i).map(|t| (i, t)));
-                    components::cover_rounded(c, s.ui, track, b.x, b.y, b.w, radius.min(32.));
-                    if *radius > 32. {
-                        c.round_off_any(b.x, b.y, b.w, *radius, s.skin.bg());
+                    if let Some(src) = row.and_then(|r| s.header_picture(r)) {
+                        // The skin's picture for Play All or Shuffle All (#253).
+                        picture(c, src, None, b, tint);
+                        if *radius >= 2. {
+                            c.round_off_any(b.x, b.y, b.w, *radius, s.skin.bg());
+                        }
+                    } else {
+                        let track = row
+                            .and_then(|r| r.item.art)
+                            .and_then(|i| s.tracks.get(i).map(|t| (i, t)));
+                        components::cover_rounded(c, s.ui, track, b.x, b.y, b.w, radius.min(32.));
+                        if *radius > 32. {
+                            c.round_off_any(b.x, b.y, b.w, *radius, s.skin.bg());
+                        }
                     }
                 }
+            }
+            if *spin != 0. && *source == ArtSource::Current {
+                spin_art(c, s, start, b, *spin);
             }
         }
         El::List {
