@@ -778,9 +778,10 @@ fn nodes(c: &mut Canvas, s: &Scene, list: &[Node], ox: f32, oy: f32, row: Option
 
 /// A spinning cover (`spin`, Y2Linux #170): turned by the song's position, so it turns back when
 /// rewound and rests when paused; a station has no position and keeps still. A round cover's corner
-/// masks turn with it (kept still they let its corners out, test build 313) and are read one texel
-/// in from their outer sides: turned, the GPU blended their edge texels with the empty ones beside
-/// them, and the cover's border showed through as a faint square (test build 312).
+/// masks turn with it (kept still they let its corners out, test build 313). Turned, the GPU blends
+/// their edge texels with the empty ones beside them, and the cover's border showed through as a
+/// faint square (test build 312): solid strips in the background cover its edges, short of the four
+/// points where the circle meets them (masks read one texel in made the circle an octagon, 314).
 fn spin_art(c: &mut Canvas, s: &Scene, start: usize, b: Bx, rpm: f32, radius: f32) {
     if s.m.current().is_none_or(Track::is_radio) {
         return;
@@ -798,25 +799,29 @@ fn spin_art(c: &mut Canvas, s: &Scene, start: usize, b: Bx, rpm: f32, radius: f3
         y: b.y + b.h / 2.,
     };
     if radius * 2. >= b.w {
-        let bg = s.skin.bg();
-        for q in c.draw[start..]
-            .iter_mut()
-            .filter(|q| q.tex == Tex::Mask && q.color == bg && q.src[2] > 2 && q.src[3] > 2)
-        {
-            // The outer sides are those away from the middle.
-            let left = q.x + q.w / 2. < t.x;
-            let top = q.y + q.h / 2. < t.y;
-            q.src = [
-                q.src[0] + u16::from(left),
-                q.src[1] + u16::from(top),
-                q.src[2] - 1,
-                q.src[3] - 1,
-            ];
-        }
+        edge_strips(c, b, s.skin.bg());
     }
     turn(&mut c.draw[start..], t, 0., 0.);
     if playing {
         c.animated = true;
+    }
+}
+
+/// Background strips over a round cover's square edges, 1 px inside and 1.5 px outside, each
+/// edge in two parts that leave out where the circle comes within 1 px of it.
+fn edge_strips(c: &mut Canvas, b: Bx, bg: u32) {
+    let (out, inside) = (1.5, 1.);
+    let gap = (b.w).sqrt() + 1.;
+    let (cx, cy) = (b.x + b.w / 2., b.y + b.h / 2.);
+    let (x0, x1, y0, y1) = (b.x - out, b.x + b.w + out, b.y - out, b.y + b.h + out);
+    let thick = out + inside;
+    for (from, to) in [(x0, cx - gap), (cx + gap, x1)] {
+        c.rect(from, y0, to - from, thick, bg);
+        c.rect(from, y1 - thick, to - from, thick, bg);
+    }
+    for (from, to) in [(y0, cy - gap), (cy + gap, y1)] {
+        c.rect(x0, from, thick, to - from, bg);
+        c.rect(x1 - thick, from, thick, to - from, bg);
     }
 }
 

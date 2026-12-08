@@ -1816,37 +1816,44 @@ fn a_spinning_cover_turns_by_the_songs_position() {
     let close = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
     assert!(close(w[0], [200., 100.]), "{w:?}");
     assert!(!ui.animating(), "a paused cover rests");
-    // A round cover's corner masks turn with it (still, they let its corners out) and are read one
-    // texel in from their outer sides: turned, the GPU blended their edge texels with the empty ones
-    // beside them and the cover's border showed through as a square. Same cover without `spin`:
+    // A round cover's corner masks turn with it, exactly as drawn still (kept still they let its
+    // corners out; read a texel in they made it an octagon), and eight background strips turned
+    // with it cover its square edges, where the GPU blended the masks' edge texels and the border
+    // showed through. Same cover without `spin`:
     let still = skinned(
-        compile_test(r##"{"now_playing": [{"type": "art", "x": 100, "y": 100, "size": 100, "radius": 50}]}"##)
-            .unwrap(),
+        compile_test(
+            r##"{"now_playing": [{"type": "art", "x": 100, "y": 100, "size": 100, "radius": 50}]}"##,
+        )
+        .unwrap(),
     );
-    let masks = |quads: Vec<reborn_graphics::Quad>| -> Vec<reborn_graphics::Quad> {
+    let of = |quads: &[reborn_graphics::Quad],
+              tex: reborn_graphics::Tex|
+     -> Vec<reborn_graphics::Quad> {
         quads
-            .into_iter()
-            .filter(|q| q.tex == reborn_graphics::Tex::Mask && q.color == 0xFFFF_FFFF)
+            .iter()
+            .filter(|q| q.tex == tex && q.color == 0xFFFF_FFFF)
+            .cloned()
             .collect()
     };
-    let (turned, plain) = (
-        masks(ui.draw(&m, &tracks, true)),
-        masks(still.draw(&m, &tracks, true)),
+    let (turned, plain) = (ui.draw(&m, &tracks, true), still.draw(&m, &tracks, true));
+    let masks = of(&turned, reborn_graphics::Tex::Mask);
+    assert!(!masks.is_empty() && masks.iter().all(|q| q.warp.is_some()));
+    assert_eq!(
+        masks.iter().map(|q| q.src).collect::<Vec<_>>(),
+        of(&plain, reborn_graphics::Tex::Mask)
+            .iter()
+            .map(|q| q.src)
+            .collect::<Vec<_>>()
     );
-    assert_eq!(turned.len(), plain.len());
-    assert!(!turned.is_empty() && turned.iter().all(|q| q.warp.is_some()));
-    for (t, p) in turned.iter().zip(&plain) {
-        let (left, top) = (p.x < 150., p.y < 150.);
-        assert_eq!(
-            t.src,
-            [
-                p.src[0] + u16::from(left),
-                p.src[1] + u16::from(top),
-                p.src[2] - 1,
-                p.src[3] - 1
-            ]
-        );
-    }
+    // The screen's own background is solid white too, but never turned.
+    let turned_solid = |quads: &[reborn_graphics::Quad]| {
+        of(quads, reborn_graphics::Tex::Solid)
+            .into_iter()
+            .filter(|q| q.warp.is_some())
+            .count()
+    };
+    assert_eq!(turned_solid(&turned), 8);
+    assert_eq!(turned_solid(&plain), 0);
     // A whole turn later it stands as at 250 ms; rewound, it turns back.
     m.position_ms = 1_250;
     assert!(close(art(&ui, &m).warp.unwrap().corners[0], [200., 100.]));
