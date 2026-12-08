@@ -1816,13 +1816,37 @@ fn a_spinning_cover_turns_by_the_songs_position() {
     let close = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
     assert!(close(w[0], [200., 100.]), "{w:?}");
     assert!(!ui.animating(), "a paused cover rests");
-    // A round cover's corner masks keep still: turned, their edges showed as a square around it.
-    let masks: Vec<_> = ui
-        .draw(&m, &tracks, true)
-        .into_iter()
-        .filter(|q| q.tex == reborn_graphics::Tex::Mask && q.color == 0xFFFF_FFFF)
-        .collect();
-    assert!(!masks.is_empty() && masks.iter().all(|q| q.warp.is_none()));
+    // A round cover's corner masks turn with it (still, they let its corners out) and are read one
+    // texel in from their outer sides: turned, the GPU blended their edge texels with the empty ones
+    // beside them and the cover's border showed through as a square. Same cover without `spin`:
+    let still = skinned(
+        compile_test(r##"{"now_playing": [{"type": "art", "x": 100, "y": 100, "size": 100, "radius": 50}]}"##)
+            .unwrap(),
+    );
+    let masks = |quads: Vec<reborn_graphics::Quad>| -> Vec<reborn_graphics::Quad> {
+        quads
+            .into_iter()
+            .filter(|q| q.tex == reborn_graphics::Tex::Mask && q.color == 0xFFFF_FFFF)
+            .collect()
+    };
+    let (turned, plain) = (
+        masks(ui.draw(&m, &tracks, true)),
+        masks(still.draw(&m, &tracks, true)),
+    );
+    assert_eq!(turned.len(), plain.len());
+    assert!(!turned.is_empty() && turned.iter().all(|q| q.warp.is_some()));
+    for (t, p) in turned.iter().zip(&plain) {
+        let (left, top) = (p.x < 150., p.y < 150.);
+        assert_eq!(
+            t.src,
+            [
+                p.src[0] + u16::from(left),
+                p.src[1] + u16::from(top),
+                p.src[2] - 1,
+                p.src[3] - 1
+            ]
+        );
+    }
     // A whole turn later it stands as at 250 ms; rewound, it turns back.
     m.position_ms = 1_250;
     assert!(close(art(&ui, &m).warp.unwrap().corners[0], [200., 100.]));

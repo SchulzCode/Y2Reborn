@@ -778,8 +778,9 @@ fn nodes(c: &mut Canvas, s: &Scene, list: &[Node], ox: f32, oy: f32, row: Option
 
 /// A spinning cover (`spin`, Y2Linux #170): turned by the song's position, so it turns back when
 /// rewound and rests when paused; a station has no position and keeps still. A round cover's corner
-/// masks stay as they are: a circle looks the same at every angle, and turned masks showed their
-/// edges as a faint square around it (seen on the player, test build 312).
+/// masks turn with it (kept still they let its corners out, test build 313) and are read one texel
+/// in from their outer sides: turned, the GPU blended their edge texels with the empty ones beside
+/// them, and the cover's border showed through as a faint square (test build 312).
 fn spin_art(c: &mut Canvas, s: &Scene, start: usize, b: Bx, rpm: f32, radius: f32) {
     if s.m.current().is_none_or(Track::is_radio) {
         return;
@@ -796,14 +797,24 @@ fn spin_art(c: &mut Canvas, s: &Scene, start: usize, b: Bx, rpm: f32, radius: f3
         x: b.x + b.w / 2.,
         y: b.y + b.h / 2.,
     };
-    let round = radius * 2. >= b.w;
-    let bg = s.skin.bg();
-    for q in c.draw[start..]
-        .iter_mut()
-        .filter(|q| !(round && q.tex == Tex::Mask && q.color == bg))
-    {
-        turn(std::slice::from_mut(q), t, 0., 0.);
+    if radius * 2. >= b.w {
+        let bg = s.skin.bg();
+        for q in c.draw[start..]
+            .iter_mut()
+            .filter(|q| q.tex == Tex::Mask && q.color == bg && q.src[2] > 2 && q.src[3] > 2)
+        {
+            // The outer sides are those away from the middle.
+            let left = q.x + q.w / 2. < t.x;
+            let top = q.y + q.h / 2. < t.y;
+            q.src = [
+                q.src[0] + u16::from(left),
+                q.src[1] + u16::from(top),
+                q.src[2] - 1,
+                q.src[3] - 1,
+            ];
+        }
     }
+    turn(&mut c.draw[start..], t, 0., 0.);
     if playing {
         c.animated = true;
     }
