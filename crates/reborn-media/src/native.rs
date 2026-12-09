@@ -747,7 +747,7 @@ impl MediaFile {
         // FFmpeg is authoritative when it returns chapters. Only use the
         // bounded Nero chpl reader when FFmpeg reports none; never merge
         // competing Nero and QuickTime chapter representations.
-        crate::chapter::nero_chapters(&self.path, self.metadata.duration_ms)
+        crate::chapter::nero_chapters(&self.path)
     }
     /// The embedded cover, centre-cropped to a `side` x `side` RGBA square.
     pub fn artwork(&mut self, side: u32) -> Result<Vec<u8>, String> {
