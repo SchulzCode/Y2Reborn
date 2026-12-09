@@ -25,7 +25,9 @@ end lists everything a skin can use.
 ## Install a skin
 
 1. Connect the player to your computer.
-2. Make a folder named **`Skins`** on **Internal Storage** or on the **SD card**, if there isn't one yet.
+2. Make a folder named **`Skins`** on **Internal Storage** or on the **SD card**, if there isn't one yet. Internal
+   Storage may look empty on the computer at first: that is normal, just make the folder there. (A folder named
+   `Themes`, its old name, works too.)
 3. Copy the skin's folder into it, so that its `skin.json` ends up at, for example,
    `Internal Storage/Skins/Ember/skin.json`.
 4. On the player: **Settings → Display & Skin → Skin**, then pick it. It applies at once and is remembered.
@@ -629,6 +631,9 @@ Where to see the newer parts of the engine:
 | `icons` | Pixel Quest, Bunny Bow |
 | `angle`, `volume_wheel`, `no_cover` | the example skins Ember and Console |
 | `spin`, meters (`level`), `output_` and `usb` conditions, Play All rows | the example skins Ember and Console |
+
+These need Beta 9.3.62 or later. On an older player a skin that uses `spin`, a meter or one of the new conditions is
+greyed out and names it; `play_all` and `shuffle_all` pictures are simply not used there.
 
 For developers with SSH access to a player: `rebornctl theme` lists the installed skins with their problems, and
 `rebornctl theme Ember` (or `theme reborn`) switches.
