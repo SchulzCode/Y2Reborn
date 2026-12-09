@@ -342,20 +342,24 @@ pub fn read(path: &Path) -> Vec<ChapterMark> {
     let _cpu_hint = reborn_platform::workload::CpuWorkloadLease::acquire_workload_hint(
         reborn_platform::workload::Class::ArtworkDecode,
     );
-    Cancel::new()
+    let chapters = Cancel::new()
         .and_then(|cancel| MediaFile::open(path, cancel))
-        .and_then(|mut file| file.chapters())
-        .map(|chapters| {
-            chapters
-                .into_iter()
-                .map(|c| ChapterMark {
-                    start_ms: c.start_ms,
-                    end_ms: c.end_ms,
-                    title: c.title,
-                })
-                .collect()
+        .and_then(|mut file| file.chapters());
+    // If FFmpeg cannot open/probe the file (for example, an aggregate read
+    // budget is reached while indexing a large MP4), try the bounded,
+    // read-only Nero chpl parser. Never rewrite the source file.
+    let chapters = match chapters {
+        Ok(chapters) if !chapters.is_empty() => chapters,
+        Ok(_) | Err(_) => reborn_media::nero_chapters(path).unwrap_or_default(),
+    };
+    chapters
+        .into_iter()
+        .map(|c| ChapterMark {
+            start_ms: c.start_ms,
+            end_ms: c.end_ms,
+            title: c.title,
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 #[cfg(test)]
