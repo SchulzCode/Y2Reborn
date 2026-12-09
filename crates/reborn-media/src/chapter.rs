@@ -129,7 +129,32 @@ fn parse_chpl(data: &[u8], duration_ms: u64) -> Result<Vec<Chapter>, String> {
 
 /// Read the Nero chapter list without demuxing or modifying the audio file.
 /// Returns an empty list when no moov/udta/chpl atom is present.
-pub(crate) fn nero_chapters(path: &Path, duration_ms: u64) -> Result<Vec<Chapter>, String> {
+fn movie_duration_ms<R: Read + Seek>(r: &mut R, moov: Atom) -> Result<u64, String> {
+    let Some(mvhd) = child(r, moov.payload, moov.end, *b"mvhd")? else {
+        return Ok(0);
+    };
+    let mut head = [0u8; 32];
+    let available = (mvhd.end - mvhd.payload).min(head.len() as u64) as usize;
+    if available < 20 {
+        return Err("truncated MP4 mvhd atom".into());
+    }
+    r.seek(SeekFrom::Start(mvhd.payload)).map_err(|e| e.to_string())?;
+    r.read_exact(&mut head[..available]).map_err(|e| e.to_string())?;
+    let (timescale, duration) = if head[0] == 1 {
+        if available < 32 { return Err("truncated version-1 MP4 mvhd atom".into()); }
+        (u32::from_be_bytes(head[20..24].try_into().unwrap()) as u64,
+         u64::from_be_bytes(head[24..32].try_into().unwrap()))
+    } else {
+        (u32::from_be_bytes(head[12..16].try_into().unwrap()) as u64,
+         u32::from_be_bytes(head[16..20].try_into().unwrap()) as u64)
+    };
+    if timescale == 0 { return Err("MP4 mvhd has a zero timescale".into()); }
+    Ok(((duration as u128 * 1000) / timescale as u128).min(u64::MAX as u128) as u64)
+}
+
+/// Read Nero chapters independently of FFmpeg, including when FFmpeg cannot
+/// finish opening a large M4B. The movie header supplies the final chapter end.
+pub fn nero_chapters(path: &Path) -> Result<Vec<Chapter>, String> {
     let is_mp4 = path.extension().and_then(|s| s.to_str()).is_some_and(|s|
         ["m4b", "m4a", "mp4"].iter().any(|ext| s.eq_ignore_ascii_case(ext))
     );
@@ -144,6 +169,7 @@ pub(crate) fn nero_chapters(path: &Path, duration_ms: u64) -> Result<Vec<Chapter
     if moov.end - moov.payload > MAX_MOOV_BYTES {
         return Err("MP4 moov atom exceeds chapter-parser limit".into());
     }
+    let duration_ms = movie_duration_ms(&mut file, moov)?;
     let udta = match child(&mut file, moov.payload, moov.end, *b"udta")? {
         Some(a) => a,
         None => return Ok(Vec::new()),
