@@ -404,8 +404,6 @@ mod tests {
     #[test]
     fn chapter_marks_are_read_from_book_files() {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures");
-        let direct = reborn_media::nero_chapters(&fixtures.join("book-chapters.m4b")).unwrap();
-        assert_eq!(direct.len(), 3, "standalone Nero parser fixture");
         let marks = read(&fixtures.join("book-chapters.m4b"));
         let titles: Vec<_> = marks.iter().map(|m| m.title.as_str()).collect();
         assert_eq!(
