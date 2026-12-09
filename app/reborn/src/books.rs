@@ -349,8 +349,8 @@ pub fn read(path: &Path) -> Vec<ChapterMark> {
     // budget is reached while indexing a large MP4), try the bounded,
     // read-only Nero chpl parser. Never rewrite the source file.
     let chapters = match chapters {
-        Ok(chapters) if !chapters.is_empty() => chapters,
-        Ok(_) | Err(_) => reborn_media::nero_chapters(path).unwrap_or_default(),
+        Ok(chapters) => chapters,
+        Err(_) => reborn_media::nero_chapters(path).unwrap_or_default(),
     };
     chapters
         .into_iter()
@@ -404,6 +404,8 @@ mod tests {
     #[test]
     fn chapter_marks_are_read_from_book_files() {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures");
+        let direct = reborn_media::nero_chapters(&fixtures.join("book-chapters.m4b")).unwrap();
+        assert_eq!(direct.len(), 3, "standalone Nero parser fixture");
         let marks = read(&fixtures.join("book-chapters.m4b"));
         let titles: Vec<_> = marks.iter().map(|m| m.title.as_str()).collect();
         assert_eq!(
