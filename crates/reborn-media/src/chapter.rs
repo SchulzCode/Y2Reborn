@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn reads_v1_nero_chapters_and_derives_end_times() {
         let bytes = fixture(&[(0, "Opening"), (12_340_000, "Second")]);
-        let chapters = parse_file(&bytes, 20_000);
+        let chapters = parse_file(&bytes, 20_000).unwrap();
         assert_eq!(chapters.len(), 2);
         assert_eq!(chapters[0], Chapter { start_ms: 0, end_ms: 1234, title: "Opening".into() });
         assert_eq!(chapters[1], Chapter { start_ms: 1234, end_ms: 20_000, title: "Second".into() });
@@ -246,14 +246,17 @@ mod tests {
         assert!(parse_file(&bytes, 20_000).is_err());
     }
 
-    fn parse_file(bytes: &[u8], duration: u64) -> Vec<Chapter> {
+    fn parse_file(bytes: &[u8], duration: u64) -> Result<Vec<Chapter>, String> {
         let mut reader = std::io::Cursor::new(bytes);
         let file_size = bytes.len() as u64;
-        let moov = child(&mut reader, 0, file_size, *b"moov").unwrap().unwrap();
-        let udta = child(&mut reader, moov.payload, moov.end, *b"udta").unwrap().unwrap();
-        let chpl = child(&mut reader, udta.payload, udta.end, *b"chpl").unwrap().unwrap();
+        let moov = child(&mut reader, 0, file_size, *b"moov")?
+            .ok_or_else(|| "missing moov".to_string())?;
+        let udta = child(&mut reader, moov.payload, moov.end, *b"udta")?
+            .ok_or_else(|| "missing udta".to_string())?;
+        let chpl = child(&mut reader, udta.payload, udta.end, *b"chpl")?
+            .ok_or_else(|| "missing chpl".to_string())?;
         let len = (chpl.end - chpl.payload) as usize;
         let data = &bytes[chpl.payload as usize..chpl.payload as usize + len];
-        parse_chpl(data, duration).unwrap()
+        parse_chpl(data, duration)
     }
 }
