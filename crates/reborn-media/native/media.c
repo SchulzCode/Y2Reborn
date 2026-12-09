@@ -1050,7 +1050,7 @@ static int local_read(void *opaque, uint8_t *buffer, int size) {
     if (!remaining) {
       av_log(m->f, AV_LOG_WARNING,
              "Reborn: local media read budget reached at %llu bytes "
-             "(file size %lld bytes); reads are cumulative across seeks\\n",
+             "(file size %lld bytes); reads are cumulative across seeks\n",
              (unsigned long long)m->io_read, (long long)m->file_size);
       return AVERROR(EFBIG);
     }
