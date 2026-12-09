@@ -219,6 +219,28 @@ mod tests {
     }
 
     #[test]
+    fn reads_chpl_from_a_file_and_uses_mvhd_for_the_final_end() {
+        use std::io::Write;
+        let mut mvhd = vec![0u8; 12]; // version/flags, creation and modification times
+        mvhd.extend_from_slice(&1_000u32.to_be_bytes());
+        mvhd.extend_from_slice(&20_000u32.to_be_bytes());
+        let mvhd = atom(b"mvhd", &mvhd);
+        let udta = atom(b"udta", &chpl(&[(0, "Opening"), (5_000_000, "Second")]));
+        let mut moov_payload = mvhd;
+        moov_payload.extend_from_slice(&udta);
+        let bytes = atom(b"moov", &moov_payload);
+        let path = std::env::temp_dir().join(format!("reborn-chpl-{}.m4b", std::process::id()));
+        let mut file = File::create(&path).unwrap();
+        file.write_all(&bytes).unwrap();
+        drop(file);
+        let chapters = nero_chapters(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(chapters.len(), 2);
+        assert_eq!(chapters[0].end_ms, 500);
+        assert_eq!(chapters[1].end_ms, 20_000);
+    }
+
+    #[test]
     fn reads_v1_nero_chapters_and_derives_end_times() {
         let bytes = fixture(&[(0, "Opening"), (12_340_000, "Second")]);
         let chapters = parse_file(&bytes, 20_000).unwrap();
