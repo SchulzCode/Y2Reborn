@@ -160,9 +160,18 @@ impl Runtime {
             return;
         };
         let mut got = false;
-        while let Ok((path, marks)) = reader.results.try_recv() {
-            self.model.library.chapters.insert(path, marks);
-            got = true;
+        while let Ok((path, result)) = reader.results.try_recv() {
+            match result {
+                Ok(marks) => {
+                    self.model.library.chapters.insert(path, marks);
+                    got = true;
+                }
+                Err(_) => {
+                    // A transient open/read failure must not permanently mark
+                    // this path as attempted; a later book open can retry it.
+                    self.chapters_asked.remove(&path);
+                }
+            }
         }
         if !got {
             return;
@@ -311,7 +320,7 @@ pub fn save_shelf(path: &Path, shelf: &Shelf) -> Result<(), String> {
 /// none (and is not asked for again by the caller).
 pub struct ChapterReader {
     requests: Sender<Vec<PathBuf>>,
-    pub results: Receiver<(PathBuf, Vec<ChapterMark>)>,
+    pub results: Receiver<(PathBuf, Result<Vec<ChapterMark>, String>)>,
 }
 impl ChapterReader {
     pub fn spawn() -> std::io::Result<Self> {
@@ -338,24 +347,25 @@ impl ChapterReader {
     }
 }
 
-pub fn read(path: &Path) -> Vec<ChapterMark> {
+pub fn read(path: &Path) -> Result<Vec<ChapterMark>, String> {
     let _cpu_hint = reborn_platform::workload::CpuWorkloadLease::acquire_workload_hint(
         reborn_platform::workload::Class::ArtworkDecode,
     );
-    Cancel::new()
+    let chapters = Cancel::new()
         .and_then(|cancel| MediaFile::open(path, cancel))
         .and_then(|mut file| file.chapters())
-        .map(|chapters| {
-            chapters
-                .into_iter()
-                .map(|c| ChapterMark {
-                    start_ms: c.start_ms,
-                    end_ms: c.end_ms,
-                    title: c.title,
-                })
-                .collect()
+        .or_else(|ffmpeg_error| {
+            reborn_media::nero_chapters(path)
+                .map_err(|nero_error| format!("FFmpeg: {ffmpeg_error}; Nero chpl: {nero_error}"))
+        })?;
+    Ok(chapters
+        .into_iter()
+        .map(|c| ChapterMark {
+            start_ms: c.start_ms,
+            end_ms: c.end_ms,
+            title: c.title,
         })
-        .unwrap_or_default()
+        .collect())
 }
 
 #[cfg(test)]
@@ -400,14 +410,14 @@ mod tests {
     #[test]
     fn chapter_marks_are_read_from_book_files() {
         let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fixtures");
-        let marks = read(&fixtures.join("book-chapters.m4b"));
+        let marks = read(&fixtures.join("book-chapters.m4b")).unwrap();
         let titles: Vec<_> = marks.iter().map(|m| m.title.as_str()).collect();
         assert_eq!(
             titles,
             ["Opening", "Chapter 1: The Start", "Kapitel 2: Über Umwege"]
         );
-        assert!(read(&fixtures.join("tone.flac")).is_empty());
-        assert!(read(&fixtures.join("missing.m4b")).is_empty());
+        assert!(read(&fixtures.join("tone.flac")).unwrap().is_empty());
+        assert!(read(&fixtures.join("missing.m4b")).is_err());
         let reader = ChapterReader::spawn().unwrap();
         reader.want(vec![fixtures.join("book-chapters.mp3")]);
         let (path, marks) = reader
@@ -415,6 +425,6 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(10))
             .unwrap();
         assert!(path.ends_with("book-chapters.mp3"));
-        assert_eq!(marks.len(), 3);
+        assert_eq!(marks.unwrap().len(), 3);
     }
 }
