@@ -1,3 +1,4 @@
+mod chapter;
 mod loader;
 mod native;
 mod video;
