@@ -1046,8 +1046,14 @@ static int local_read(void *opaque, uint8_t *buffer, int size) {
    * individual av_max_alloc allocations. Normal playback releases this
    * analysis budget after initialization, retaining cancellation/deadlines. */
   if (m->io_limited) {
-    uint64_t remaining = 32 * 1024 * 1024ULL - m->io_read;
-    if (!remaining) return AVERROR(EFBIG);
+    uint64_t remaining = RB_LOCAL_READ_BUDGET - m->io_read;
+    if (!remaining) {
+      av_log(m->f, AV_LOG_WARNING,
+             "Reborn: local media read budget reached at %llu bytes "
+             "(file size %lld bytes); reads are cumulative across seeks\\n",
+             (unsigned long long)m->io_read, (long long)m->file_size);
+      return AVERROR(EFBIG);
+    }
     if ((uint64_t)size > remaining) size = (int)remaining;
   }
   size_t n = fread(buffer, 1, (size_t)size, m->file);
@@ -1067,6 +1073,7 @@ static int64_t local_seek(void *opaque, int64_t offset, int whence) {
  * audio bytes into a pipe; FFmpeg stays built without network protocols.
  * Reads wait in short polls so cancellation is prompt, keep the per-call
  * deadline alive while the fetcher reconnects, and give up after a stall. */
+#define RB_LOCAL_READ_BUDGET (32 * 1024 * 1024ULL)
 #define RB_STREAM_STALL_MS 45000
 static int stream_read(void *opaque, uint8_t *buffer, int size) {
   RbMedia *m = opaque;
