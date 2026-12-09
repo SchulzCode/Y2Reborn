@@ -2,6 +2,7 @@ mod chapter;
 mod loader;
 mod native;
 mod video;
+pub use chapter::nero_chapters;
 pub use native::{
     convert_pcm, crossfade_pcm, decode_image, embedded_lyrics, external_artwork, folder_artwork,
     folder_artwork_candidates, initialize_logging, logo_image, runtime_components,
