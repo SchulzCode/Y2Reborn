@@ -75,11 +75,15 @@ fn parse_chpl(data: &[u8], duration_ms: u64) -> Result<Vec<Chapter>, String> {
         return Err("Nero chpl payload is too short".into());
     }
     let version = data[0];
-    if version > 1 { return Err(format!("unsupported Nero chpl version {version}")); }
+    if version > 1 {
+        return Err(format!("unsupported Nero chpl version {version}"));
+    }
     let mut pos = 8usize; // version/flags and reserved bytes
     let count = if version == 1 {
         let end = pos.checked_add(4).ok_or("chpl count overflow")?;
-        if end > data.len() { return Err("truncated Nero chpl count".into()); }
+        if end > data.len() {
+            return Err("truncated Nero chpl count".into());
+        }
         let n = u32::from_be_bytes(data[pos..end].try_into().unwrap()) as usize;
         pos = end;
         n
@@ -111,10 +115,18 @@ fn parse_chpl(data: &[u8], duration_ms: u64) -> Result<Vec<Chapter>, String> {
         if start_ms > duration_ms {
             return Err("Nero chpl timestamp exceeds media duration".into());
         }
-        if marks.last().is_some_and(|(last, _): &(u64, String)| start_ms <= *last) {
+        if marks
+            .last()
+            .is_some_and(|(last, _): &(u64, String)| start_ms <= *last)
+        {
             return Err("Nero chpl timestamps are not strictly increasing".into());
         }
-        marks.push((start_ms, if title.is_empty() { format!("Chapter {}", marks.len() + 1) } else { title }));
+        let title = if title.is_empty() {
+            format!("Chapter {}", marks.len() + 1)
+        } else {
+            title
+        };
+        marks.push((start_ms, title));
     }
 
     let mut chapters = Vec::with_capacity(marks.len());
@@ -123,7 +135,11 @@ fn parse_chpl(data: &[u8], duration_ms: u64) -> Result<Vec<Chapter>, String> {
         if end_ms <= *start_ms {
             return Err("Nero chpl chapter has no positive duration".into());
         }
-        chapters.push(Chapter { start_ms: *start_ms, end_ms, title: title.clone() });
+        chapters.push(Chapter {
+            start_ms: *start_ms,
+            end_ms,
+            title: title.clone(),
+        });
     }
     Ok(chapters)
 }
@@ -142,23 +158,35 @@ fn movie_duration_ms<R: Read + Seek>(r: &mut R, moov: Atom) -> Result<u64, Strin
     r.seek(SeekFrom::Start(mvhd.payload)).map_err(|e| e.to_string())?;
     r.read_exact(&mut head[..available]).map_err(|e| e.to_string())?;
     let (timescale, duration) = if head[0] == 1 {
-        if available < 32 { return Err("truncated version-1 MP4 mvhd atom".into()); }
-        (u32::from_be_bytes(head[20..24].try_into().unwrap()) as u64,
-         u64::from_be_bytes(head[24..32].try_into().unwrap()))
+        if available < 32 {
+            return Err("truncated version-1 MP4 mvhd atom".into());
+        }
+        (
+            u32::from_be_bytes(head[20..24].try_into().unwrap()) as u64,
+            u64::from_be_bytes(head[24..32].try_into().unwrap()),
+        )
     } else {
-        (u32::from_be_bytes(head[12..16].try_into().unwrap()) as u64,
-         u32::from_be_bytes(head[16..20].try_into().unwrap()) as u64)
+        (
+            u32::from_be_bytes(head[12..16].try_into().unwrap()) as u64,
+            u32::from_be_bytes(head[16..20].try_into().unwrap()) as u64,
+        )
     };
-    if timescale == 0 { return Err("MP4 mvhd has a zero timescale".into()); }
-    Ok(((duration as u128 * 1000) / timescale as u128).min(u64::MAX as u128) as u64)
+    if timescale == 0 {
+        return Err("MP4 mvhd has a zero timescale".into());
+    }
+    Ok(
+        ((duration as u128 * 1000) / timescale as u128).min(u64::MAX as u128) as u64,
+    )
 }
 
 /// Read Nero chapters independently of FFmpeg, including when FFmpeg cannot
 /// finish opening a large M4B. The movie header supplies the final chapter end.
 pub fn nero_chapters(path: &Path) -> Result<Vec<Chapter>, String> {
-    let is_mp4 = path.extension().and_then(|s| s.to_str()).is_some_and(|s|
-        ["m4b", "m4a", "mp4"].iter().any(|ext| s.eq_ignore_ascii_case(ext))
-    );
+    let is_mp4 = path.extension().and_then(|s| s.to_str()).is_some_and(|s| {
+        ["m4b", "m4a", "mp4"]
+            .iter()
+            .any(|ext| s.eq_ignore_ascii_case(ext))
+    });
     if !is_mp4 {
         return Ok(Vec::new());
     }
@@ -245,8 +273,22 @@ mod tests {
         let bytes = fixture(&[(0, "Opening"), (12_340_000, "Second")]);
         let chapters = parse_file(&bytes, 20_000).unwrap();
         assert_eq!(chapters.len(), 2);
-        assert_eq!(chapters[0], Chapter { start_ms: 0, end_ms: 1234, title: "Opening".into() });
-        assert_eq!(chapters[1], Chapter { start_ms: 1234, end_ms: 20_000, title: "Second".into() });
+        assert_eq!(
+            chapters[0],
+            Chapter {
+                start_ms: 0,
+                end_ms: 1234,
+                title: "Opening".into()
+            }
+        );
+        assert_eq!(
+            chapters[1],
+            Chapter {
+                start_ms: 1234,
+                end_ms: 20_000,
+                title: "Second".into()
+            }
+        );
     }
 
     #[test]
