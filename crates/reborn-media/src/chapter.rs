@@ -130,10 +130,17 @@ fn parse_chpl(data: &[u8], duration_ms: u64) -> Result<Vec<Chapter>, String> {
 /// Read the Nero chapter list without demuxing or modifying the audio file.
 /// Returns an empty list when no moov/udta/chpl atom is present.
 pub(crate) fn nero_chapters(path: &Path, duration_ms: u64) -> Result<Vec<Chapter>, String> {
+    let is_mp4 = path.extension().and_then(|s| s.to_str()).is_some_and(|s|
+        ["m4b", "m4a", "mp4"].iter().any(|ext| s.eq_ignore_ascii_case(ext))
+    );
+    if !is_mp4 {
+        return Ok(Vec::new());
+    }
     let mut file = File::open(path).map_err(|e| e.to_string())?;
     let file_size = file.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
-    let moov = child(&mut file, 0, file_size, *b"moov")?
-        .ok_or_else(|| "MP4 moov atom not found".to_string())?;
+    let Some(moov) = child(&mut file, 0, file_size, *b"moov")? else {
+        return Ok(Vec::new());
+    };
     if moov.end - moov.payload > MAX_MOOV_BYTES {
         return Err("MP4 moov atom exceeds chapter-parser limit".into());
     }
