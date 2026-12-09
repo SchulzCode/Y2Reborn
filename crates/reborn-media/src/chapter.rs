@@ -75,6 +75,7 @@ fn parse_chpl(data: &[u8], duration_ms: u64) -> Result<Vec<Chapter>, String> {
         return Err("Nero chpl payload is too short".into());
     }
     let version = data[0];
+    if version > 1 { return Err(format!("unsupported Nero chpl version {version}")); }
     let mut pos = 8usize; // version/flags and reserved bytes
     let count = if version == 1 {
         let end = pos.checked_add(4).ok_or("chpl count overflow")?;
@@ -241,8 +242,7 @@ mod tests {
     #[test]
     fn rejects_truncated_title() {
         let mut bytes = fixture(&[(0, "A")]);
-        let last = bytes.len() - 1;
-        bytes[last] = 10;
+        bytes[44] = 10; // declared title length exceeds the atom payload
         assert!(parse_file(&bytes, 20_000).is_err());
     }
 
