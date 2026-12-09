@@ -695,6 +695,7 @@ pub struct MediaFile {
     raw: NonNull<c_void>,
     api: &'static MediaApi,
     _cancel: Cancel,
+    path: PathBuf,
     pub metadata: Metadata,
 }
 impl MediaFile {
@@ -713,6 +714,7 @@ impl MediaFile {
             raw: NonNull::new(ptr).ok_or("missing media context")?,
             api,
             _cancel: cancel,
+            path: path.to_path_buf(),
             metadata: Metadata::from_raw(&meta),
         })
     }
@@ -731,14 +733,21 @@ impl MediaFile {
         if n < 0 {
             return Err(error(self.api, n));
         }
-        Ok(raw[..n as usize]
+        let chapters: Vec<Chapter> = raw[..n as usize]
             .iter()
             .map(|c| Chapter {
                 start_ms: c.start_ms as u64,
                 end_ms: c.end_ms as u64,
                 title: text(&c.title),
             })
-            .collect())
+            .collect();
+        if !chapters.is_empty() {
+            return Ok(chapters);
+        }
+        // FFmpeg is authoritative when it returns chapters. Only use the
+        // bounded Nero chpl reader when FFmpeg reports none; never merge
+        // competing Nero and QuickTime chapter representations.
+        crate::chapter::nero_chapters(&self.path, self.metadata.duration_ms)
     }
     /// The embedded cover, centre-cropped to a `side` x `side` RGBA square.
     pub fn artwork(&mut self, side: u32) -> Result<Vec<u8>, String> {
