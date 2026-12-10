@@ -1647,6 +1647,8 @@ pub enum Effect {
     /// One step of a held Previous/Next: the sign is the direction, the app
     /// sizes the step by how long the button has been held.
     Seek(i64),
+    /// Seek to this position in ms (Now Playing's seek screen, "Scrub Track").
+    SeekTo(u64),
     AdjustVolume(i8),
     ScanLibrary,
     WifiPower,

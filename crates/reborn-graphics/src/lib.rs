@@ -178,6 +178,39 @@ pub fn level_block(rgba: &[u8], n: usize) -> Option<Vec<u8>> {
     Some(block)
 }
 /// How large a quad draws its texture: its longest edge on screen.
+/// A cover or thumbnail quad whose `src` is not zero shows only that part of the picture, in
+/// `CROP_UNIT`ths of its edge (`[x, y, w, h]`; a skin's panning cover). Zero is the whole.
+pub const CROP_UNIT: f32 = 4096.;
+
+/// The part of `level` (a `level_source` rectangle) that `q`'s crop names.
+pub fn cropped(level: [u16; 4], q: &Quad) -> [u16; 4] {
+    if q.src == [0; 4] {
+        return level;
+    }
+    let part = |at: u16, edge: u16, v: u16| {
+        at + (f32::from(edge) * f32::from(v) / CROP_UNIT)
+            .round()
+            .min(f32::from(edge)) as u16
+    };
+    let [x, y, w, h] = level;
+    let [cx, cy, cw, ch] = q.src;
+    let (w2, h2) = (part(0, w, cw).max(1), part(0, h, ch).max(1));
+    [
+        part(x, w, cx).min(x + w - w2),
+        part(y, h, cy).min(y + h - h2),
+        w2,
+        h2,
+    ]
+}
+
+/// The edge the picture would have on screen were it whole: a crop is drawn from a finer level.
+fn crop_scale(q: &Quad) -> f32 {
+    match q.src {
+        [0, 0, 0, 0] => 1.,
+        [_, _, w, h] => CROP_UNIT / f32::from(w.min(h).max(1)),
+    }
+}
+
 pub fn drawn_edge(q: &Quad) -> f32 {
     match &q.warp {
         Some(warp) => {
@@ -189,7 +222,7 @@ pub fn drawn_edge(q: &Quad) -> f32 {
                 })
                 .fold(0., f32::max)
         }
-        None => q.w.max(q.h),
+        None => q.w.max(q.h) * crop_scale(q),
     }
 }
 

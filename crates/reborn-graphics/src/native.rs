@@ -1,5 +1,5 @@
 use super::{
-    drawn_edge, glyph_page, level_block, level_cell, level_source, Quad, Tex, ART_SIZE,
+    cropped, drawn_edge, glyph_page, level_block, level_cell, level_source, Quad, Tex, ART_SIZE,
     FONT_PAGE_WIDTH, GLYPH_PAGE, SKIN_ATLAS, THUMB_CELL_H, THUMB_CELL_W, THUMB_COLUMNS, THUMB_SIZE,
     THUMB_SLOTS,
 };
@@ -231,8 +231,8 @@ impl Renderer {
                     Tex::Solid => (0, [0; 4]),
                     Tex::Font(page) => (1 + c_int::from(page), q.src),
                     Tex::Mask => (4, q.src),
-                    Tex::Art => (5, level_source(ART_SIZE, drawn_edge(q))),
-                    Tex::CollectionArt => (6, level_source(ART_SIZE, drawn_edge(q))),
+                    Tex::Art => (5, cropped(level_source(ART_SIZE, drawn_edge(q)), q)),
+                    Tex::CollectionArt => (6, cropped(level_source(ART_SIZE, drawn_edge(q)), q)),
                     Tex::Skin => (8, q.src),
                     // Not drawn while the page failed to upload.
                     Tex::Glyphs if !self.glyphs_resident => continue,
@@ -242,7 +242,7 @@ impl Renderer {
                     Tex::Thumb(key) => match self.thumbs.get_mut(&key) {
                         Some(slot) => {
                             slot.used = self.frame;
-                            let [x, y, w, h] = level_source(THUMB_SIZE, drawn_edge(q));
+                            let [x, y, w, h] = cropped(level_source(THUMB_SIZE, drawn_edge(q)), q);
                             let cx = (slot.cell % THUMB_COLUMNS * THUMB_CELL_W) as u16;
                             let cy = (slot.cell / THUMB_COLUMNS * THUMB_CELL_H) as u16;
                             (7, [cx + x, cy + y, w, h])

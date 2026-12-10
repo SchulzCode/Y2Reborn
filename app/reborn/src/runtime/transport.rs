@@ -181,14 +181,14 @@ impl Runtime {
     /// playback restarts once at the target after the last step
     /// (`apply_seek`); while paused, the next Play starts there.
     pub(crate) fn seek_by(&mut self, delta: i64) {
+        self.seek_to(self.model.position_ms.saturating_add_signed(delta));
+    }
+    /// Move to `target` ms, as `seek_by`.
+    pub(crate) fn seek_to(&mut self, target: u64) {
         let Some(length) = self.model.current().map(|t| t.duration_ms) else {
             return;
         };
-        self.model.position_ms = self
-            .model
-            .position_ms
-            .saturating_add_signed(delta)
-            .min(length.saturating_sub(1));
+        self.model.position_ms = target.min(length.saturating_sub(1));
         if matches!(
             self.model.playback,
             PlaybackState::Playing | PlaybackState::Buffering

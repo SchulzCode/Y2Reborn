@@ -491,6 +491,11 @@ impl Ui {
         let clock = self.clock(m);
         let ticked = clock != self.clock_shown && !m.screen_off;
         self.clock_shown = clock;
+        // The song changed or something covered Now Playing: the seek screen is gone.
+        let closed_scrub = self.scrub.is_some() && !self.scrubbing(m);
+        if closed_scrub {
+            self.scrub = None;
+        }
         before
             != (
                 self.usb_state,
@@ -500,6 +505,7 @@ impl Ui {
             )
             || ticked
             || flashed
+            || closed_scrub
     }
 
     /// The banner that stays while the battery is critical (Y2Reborn #238): until the critical

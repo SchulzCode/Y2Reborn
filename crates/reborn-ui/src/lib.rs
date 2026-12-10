@@ -39,6 +39,7 @@ mod drawing;
 mod navigation;
 mod rows;
 mod screens;
+mod scrub;
 mod search;
 mod search_flow;
 mod selects;
@@ -528,6 +529,8 @@ pub struct Ui {
     /// The last volume change came from the wheel, not the volume buttons (skins' `volume_wheel`,
     /// Y2Reborn #143).
     pub volume_wheel: bool,
+    /// Now Playing's seek screen while it shows (`scrub`).
+    scrub: Option<scrub::Scrub>,
     /// The skin's last frame showed a sprite sheet, so the next one differs (Y2Reborn #141).
     pub(crate) skin_animated: std::cell::Cell<bool>,
     /// The playing position last read and when: a skin's spinning cover turns smoothly between

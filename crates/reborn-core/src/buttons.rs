@@ -165,6 +165,8 @@ pub enum Command {
     PreviousChapter,
     SeekForward,
     SeekBack,
+    /// Now Playing's seek screen: the wheel picks a time, Select seeks there.
+    Scrub,
     Stop,
     Shuffle,
     Repeat,
@@ -189,7 +191,7 @@ pub enum Command {
 
 impl Command {
     /// What the pickers offer, in their order.
-    pub const OFFERED: [Self; 34] = [
+    pub const OFFERED: [Self; 35] = [
         Self::Select,
         Self::Back,
         Self::Home,
@@ -205,6 +207,7 @@ impl Command {
         Self::PreviousChapter,
         Self::SeekForward,
         Self::SeekBack,
+        Self::Scrub,
         Self::Stop,
         Self::Shuffle,
         Self::Repeat,
@@ -244,6 +247,7 @@ impl Command {
             Self::PreviousChapter => "Previous Chapter",
             Self::SeekForward => "Fast Forward",
             Self::SeekBack => "Rewind",
+            Self::Scrub => "Scrub Track",
             Self::Stop => "Stop",
             Self::Shuffle => "Shuffle On/Off",
             Self::Repeat => "Repeat",
@@ -285,6 +289,7 @@ impl Command {
             Self::PreviousChapter => "previous_chapter",
             Self::SeekForward => "seek_forward",
             Self::SeekBack => "seek_back",
+            Self::Scrub => "scrub",
             Self::Stop => "stop",
             Self::Shuffle => "shuffle",
             Self::Repeat => "repeat",
@@ -334,6 +339,7 @@ impl Command {
                 "In a book one chapter, however long; otherwise the next or previous song."
             }
             Self::SeekForward | Self::SeekBack => "Moves through the song; held, it keeps going.",
+            Self::Scrub => "On Now Playing, turn the wheel to pick a time; Select goes there.",
             Self::Stop => "Stops the music.",
             Self::Shuffle => "Shuffle on or off.",
             Self::Repeat => "Off, all, this song: one step each time.",
