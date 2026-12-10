@@ -62,6 +62,64 @@ pub(crate) fn evdev_key_down(file: &std::fs::File, code: u16) -> Option<bool> {
     let result = unsafe { libc::ioctl(file.as_raw_fd(), EVIOCGKEY as _, bits.as_mut_ptr()) };
     (result >= 0).then(|| bits[code / 8] & (1 << (code % 8)) != 0)
 }
+/// One I2C transaction on an open `/dev/i2c-N` (`I2C_RDWR`): write `out`, then read `into`, with no stop between
+/// them (a repeated start), so the chip's register pointer cannot move between the two. The address goes in each
+/// message, which leaves the kernel driver's own claim on it alone. An empty `out` or `into` leaves that message
+/// out. False when the kernel refuses or the chip does not answer.
+pub(crate) fn i2c_transfer(
+    file: &std::fs::File,
+    address: u16,
+    out: &[u8],
+    into: &mut [u8],
+) -> bool {
+    use std::os::fd::AsRawFd;
+    // linux/i2c-dev.h: I2C_RDWR, and linux/i2c.h: I2C_M_RD
+    const I2C_RDWR: libc::c_ulong = 0x0707;
+    const I2C_M_RD: u16 = 0x0001;
+    #[repr(C)]
+    struct Message {
+        addr: u16,
+        flags: u16,
+        len: u16,
+        buf: *mut u8,
+    }
+    #[repr(C)]
+    struct Transfer {
+        msgs: *mut Message,
+        nmsgs: u32,
+    }
+    let (Ok(out_len), Ok(in_len)) = (u16::try_from(out.len()), u16::try_from(into.len())) else {
+        return false;
+    };
+    let mut messages = [
+        Message {
+            addr: address,
+            flags: 0,
+            len: out_len,
+            buf: out.as_ptr().cast_mut(),
+        },
+        Message {
+            addr: address,
+            flags: I2C_M_RD,
+            len: in_len,
+            buf: into.as_mut_ptr(),
+        },
+    ];
+    let wanted = [out_len > 0, in_len > 0];
+    let (first, count) = match wanted {
+        [true, true] => (0, 2),
+        [true, false] => (0, 1),
+        [false, true] => (1, 1),
+        [false, false] => return false,
+    };
+    let mut transfer = Transfer {
+        msgs: messages[first..].as_mut_ptr(),
+        nmsgs: count,
+    };
+    // SAFETY: valid open i2c-dev descriptor; `transfer` points at `count` live messages, each with a buffer that
+    // lives and is as long as its `len` (the write buffer is only read by the kernel for a write message).
+    unsafe { libc::ioctl(file.as_raw_fd(), I2C_RDWR as _, &mut transfer) >= 0 }
+}
 /// Wait on the existing evdev handles without a polling thread or allocations.
 /// Readiness includes HUP/ERR so the normal input recovery path can cancel held
 /// controls and rediscover a lost device. Signals interrupt shutdown promptly.
