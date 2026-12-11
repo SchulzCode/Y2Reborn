@@ -353,6 +353,7 @@ pub(crate) fn run() -> Result<(), String> {
         radio_art_pending: None,
         resume_art: None,
         art_owner: None,
+        art_held: None,
         playlist_worker: playlists::Worker::spawn(Some(root.join("cache/playlists.json"))),
         headless,
         last_activity: Instant::now(),
@@ -1401,6 +1402,7 @@ impl MainLoop {
 
     /// What the playback worker reports.
     fn playback_events(&mut self, rt: &mut Runtime) {
+        rt.expire_held_art(Instant::now());
         while let Ok(e) = rt.playback.events.try_recv() {
             match e {
                 playback::PlaybackEvent::Artwork {
@@ -1409,7 +1411,10 @@ impl MainLoop {
                     track_id,
                     bytes,
                 } => {
-                    if artwork_matches_current(&rt.model, generation, entry_id, track_id) {
+                    if !artwork_matches_current(&rt.model, generation, entry_id, track_id) {
+                    } else if bytes.is_empty() {
+                        rt.no_art((entry_id, track_id));
+                    } else {
                         rt.ui.accent = reborn_ui::art::accent_from_rgba(&bytes);
                         rt.show_art(bytes.to_vec(), Some((entry_id, track_id)));
                     }
@@ -1446,24 +1451,19 @@ impl MainLoop {
                         &event,
                         Event::TrackEnded { generation } if *generation == rt.model.generation
                     );
-                    if matches!(
-                        &event,
-                        Event::TrackBoundary { generation, .. }
-                            if *generation == rt.model.generation
-                    ) {
-                        rt.art = false;
-                        if rt.model.screen == Screen::NowPlaying {
-                            rt.model.navigation.modal = None;
-                            rt.model.navigation.context_target = None;
-                            rt.model.navigation.context_key = None;
-                        }
-                    }
                     let boundary = matches!(
                         &event,
                         Event::TrackBoundary { generation, .. } if *generation == rt.model.generation
                     );
+                    if boundary && rt.model.screen == Screen::NowPlaying {
+                        rt.model.navigation.modal = None;
+                        rt.model.navigation.context_target = None;
+                        rt.model.navigation.context_key = None;
+                    }
                     rt.model.apply(event);
                     if boundary {
+                        // The last song's cover until the new one's comes.
+                        rt.hold_art();
                         // The decoder knows `UPCOMING` songs ahead: top it up.
                         rt.upcoming_changed();
                     }

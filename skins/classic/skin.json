@@ -2,7 +2,7 @@
  "format": 1,
  "name": "Classic",
  "author": "Reborn, Monty Anderson (y2k)",
- "version": "2.1",
+ "version": "2.2",
  "description": "Silver title bars, blue selections and split-screen artwork in the spirit of the classic click-wheel players.",
  "palette": {
   "bg": "#FFFFFF",
@@ -378,19 +378,10 @@
     "if": "!has_art"
    },
    {
-    "type": "rect",
-    "x": 250,
-    "y": 69,
-    "w": 220,
-    "h": 220,
-    "color": "frame",
-    "if": "has_art"
-   },
-   {
     "type": "art",
-    "x": 251,
-    "y": 70,
-    "size": 218,
+    "x": 180,
+    "y": 0,
+    "size": 360,
     "if": "has_art",
     "source": "focused",
     "pan": true

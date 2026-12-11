@@ -28,6 +28,8 @@ pub(super) fn restored_key(track: &Track) -> u64 {
 /// The job for Now Playing's picture of the song a restart brings back, once. The player starts
 /// paused with no decoder open, and the decoder is what publishes a song's picture, so it only
 /// showed after Play. `asked` keeps the key, so a song without a cover is not asked for again.
+/// Not while the song is still the session's reference (`current_is_stub`): asked then, its file
+/// did not match the reference's empty size and time, and the cover never came (Y2Linux #181).
 pub(super) fn restored_job(
     model: &AppModel,
     art: bool,
@@ -35,7 +37,12 @@ pub(super) fn restored_job(
     cache: &Path,
 ) -> Option<artwork::Job> {
     let track = model.current().filter(|t| !t.is_radio())?;
-    if art || asked.is_some() || model.generation != 0 || model.playback != PlaybackState::Paused {
+    if art
+        || asked.is_some()
+        || model.generation != 0
+        || model.playback != PlaybackState::Paused
+        || model.current_is_stub()
+    {
         return None;
     }
     let key = restored_key(track);
