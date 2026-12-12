@@ -711,6 +711,32 @@ impl Ui {
         self.resident.contains(&key)
     }
 
+    /// The thumbnail `key` was looked for and its song has no cover (Y2Reborn #289).
+    pub fn mark_cover_missing(&mut self, key: u64) {
+        if self.covers_missing.len() < 4096 {
+            self.covers_missing.insert(key);
+        }
+    }
+
+    /// The skin's picture for a cover that is missing, not loading (`images.no_cover`, Y2Reborn
+    /// #289): for no song at all, or a thumbnail found to have no cover.
+    pub(crate) fn skin_no_cover(&self, key: Option<u64>) -> Option<[u16; 4]> {
+        let src = self.skin.as_deref()?.no_cover?;
+        key.is_none_or(|k| self.covers_missing.contains(&k))
+            .then_some(src)
+    }
+
+    /// The skin's picture for a Play All or Shuffle All row (`images.play_all`,
+    /// `images.shuffle_all`), wherever the row is drawn (Y2Reborn #290).
+    pub(crate) fn skin_header_picture(&self, key: &str) -> Option<[u16; 4]> {
+        let skin = self.skin.as_deref()?;
+        match key {
+            crate::play_options::PLAY_ALL | crate::catalog::SEARCH_PLAY_ALL => skin.play_all,
+            crate::play_options::SHUFFLE_ALL => skin.shuffle_all,
+            _ => None,
+        }
+    }
+
     pub(crate) fn want_thumb(&self, key: u64, track_index: usize) {
         let mut wanted = self.wanted.borrow_mut();
         if wanted.len() < 64 && !wanted.iter().any(|(k, _)| *k == key) {

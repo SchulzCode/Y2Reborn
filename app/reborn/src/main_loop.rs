@@ -940,6 +940,9 @@ impl MainLoop {
                     }
                     (None, _) => {
                         worker.record_failure(reply.thumb);
+                        // A skin's `no_cover` picture stands in from now on (Y2Reborn #289).
+                        rt.ui.mark_cover_missing(reply.thumb);
+                        rt.dirty.mark_render();
                         // A logo that does not decode is not asked for again.
                         if reply.thumb >> 63 == 1 {
                             if let Some(fetcher) = &mut rt.radio_logos {

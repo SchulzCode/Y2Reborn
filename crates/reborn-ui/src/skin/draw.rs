@@ -953,9 +953,6 @@ fn pan_art(c: &mut Canvas, start: usize) {
 /// slides left until the start comes round again after a gap, and rests again. It starts over
 /// whenever it newly appears (another song, another highlighted row). False when it fits.
 fn marquee(c: &mut Canvas, w: &Writer, value: &str, b: Bx, color: u32) -> bool {
-    const SPEED: f32 = 30.; // pixels a second: one a frame at the calm rate
-    const REST: f32 = 2.;
-    const GAP: f32 = 48.;
     let clean: String = value
         .chars()
         .filter(|c| !c.is_control())
@@ -965,24 +962,14 @@ fn marquee(c: &mut Canvas, w: &Writer, value: &str, b: Bx, color: u32) -> bool {
     if width <= b.w || b.w <= 0. {
         return false;
     }
-    let now = clock();
     let key = {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (&clean, b.x.to_bits(), b.y.to_bits()).hash(&mut h);
         h.finish()
     };
-    let since = MARQUEES.with(|m| {
-        let mut m = m.borrow_mut();
-        // Gone for a second: shown again, it starts over.
-        m.retain(|_, (_, seen)| now - *seen < 1.);
-        let entry = m.entry(key).or_insert((now, now));
-        entry.1 = now;
-        entry.0
-    });
-    let travel = width + GAP;
-    let phase = (now - since) % (REST + travel / SPEED);
-    let shift = ((phase - REST).max(0.) * SPEED).round();
+    let travel = width + MARQUEE_GAP;
+    let shift = MARQUEES.with(|m| m.borrow_mut().shift(key, travel, clock()));
     let start = c.draw.len();
     let cy = b.y + b.h / 2. + w.mid();
     for x in [b.x - shift, b.x - shift + travel] {
@@ -995,10 +982,48 @@ fn marquee(c: &mut Canvas, w: &Writer, value: &str, b: Bx, color: u32) -> bool {
     true
 }
 
+/// Pixels a second a moving text slides: one a frame at the calm rate.
+const MARQUEE_SPEED: f32 = 30.;
+/// Seconds a moving text rests at its start.
+const MARQUEE_REST: f32 = 2.;
+/// Pixels between a moving text's end and its start coming round again.
+const MARQUEE_GAP: f32 = 48.;
+
+/// The moving texts on screen, which move together (Y2Reborn #291): they rest at their starts
+/// together, set off together, and a shorter one waits at its start until the longest has come
+/// round, so the lines never drift apart.
+#[derive(Default)]
+pub(super) struct Marquees {
+    /// Per text: when it appeared, when it was last drawn, and its travel (width and gap).
+    texts: std::collections::HashMap<u64, (f32, f32, f32)>,
+}
+
+impl Marquees {
+    /// How far text `key`, which travels `travel` pixels a round, has slid at `now` (seconds).
+    pub(super) fn shift(&mut self, key: u64, travel: f32, now: f32) -> f32 {
+        // Gone for a second: shown again, it starts over.
+        self.texts.retain(|_, (_, seen, _)| now - *seen < 1.);
+        let entry = self.texts.entry(key).or_insert((now, now, travel));
+        entry.1 = now;
+        entry.2 = travel;
+        // The texts drawn lately share one round: from the newest one's start (a new text starts
+        // them all over), as long as the longest.
+        let (start, longest) = self
+            .texts
+            .values()
+            .filter(|(_, seen, _)| now - *seen < 0.5)
+            .fold((0f32, 0f32), |(s, l), (since, _, t)| (s.max(*since), l.max(*t)));
+        let round = MARQUEE_REST + longest / MARQUEE_SPEED;
+        let phase = (now - start).max(0.) % round;
+        ((phase - MARQUEE_REST).max(0.) * MARQUEE_SPEED)
+            .min(travel)
+            .round()
+    }
+}
+
 thread_local! {
-    /// Moving texts on screen: when each started and when it was last drawn.
-    static MARQUEES: std::cell::RefCell<std::collections::HashMap<u64, (f32, f32)>> =
-        Default::default();
+    /// Moving texts on screen.
+    static MARQUEES: std::cell::RefCell<Marquees> = Default::default();
 }
 
 fn clock() -> f32 {

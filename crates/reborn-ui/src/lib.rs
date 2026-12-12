@@ -567,6 +567,9 @@ pub struct Ui {
     /// Taps on the version row; the service menu opens after a deliberate run.
     version_taps: u8,
     resident: HashSet<u64>,
+    /// Thumbnails found to have no cover: a skin's `no_cover` picture stands in for them
+    /// (Y2Reborn #289), where a cover still loading keeps the calm placeholder.
+    covers_missing: HashSet<u64>,
     wanted: RefCell<Vec<(u64, usize)>>,
     /// Station logos the last frame wanted: thumbnail key and logo address.
     wanted_logos: RefCell<Vec<(u64, String)>>,

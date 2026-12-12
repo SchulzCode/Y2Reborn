@@ -443,11 +443,16 @@ pub fn cover_rounded(
     size: f32,
     radius: f32,
 ) {
-    let Some((index, t)) = track else {
+    let key = track.map(|(_, t)| art_key(t));
+    if let Some(src) = ui.skin_no_cover(key) {
+        // The skin's own picture for a missing cover (Y2Reborn #289).
+        skin_picture(c, src, x, y, size);
+        return;
+    }
+    let (Some((index, t)), Some(key)) = (track, key) else {
         placeholder(c, x, y, size, radius, 0);
         return;
     };
-    let key = art_key(t);
     if ui.thumb_resident(key) {
         c.draw.push(reborn_graphics::Quad {
             tex: reborn_graphics::Tex::Thumb(key),
@@ -457,6 +462,19 @@ pub fn cover_rounded(
         placeholder_of(c, x, y, size, radius, key, Some(t));
         ui.want_thumb(key, index);
     }
+}
+
+/// A skin's picture (`images.no_cover`, `images.play_all`…) in a cover's square.
+pub fn skin_picture(c: &mut Canvas, src: [u16; 4], x: f32, y: f32, size: f32) {
+    c.draw.push(reborn_graphics::Quad::masked(
+        reborn_graphics::Tex::Skin,
+        src,
+        x,
+        y,
+        size,
+        size,
+        0xFFFF_FFFF,
+    ));
 }
 
 /// The calm tint of a missing or loading cover with identity `key`.

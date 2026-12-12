@@ -2172,3 +2172,72 @@ fn a_panning_cover_shows_part_of_itself_and_focused_follows_the_highlight() {
         .iter()
         .all(|k| tracks.iter().any(|t| crate::components::art_key(t) == *k)));
 }
+
+#[test]
+fn moving_texts_set_off_together_and_wait_for_the_longest() {
+    // Y2Reborn #291: lines of different lengths drifted apart, each on its own round.
+    let mut m = super::draw::Marquees::default();
+    let (short, long) = (130., 400.);
+    // Drawn together each frame (a tenth of a second here), as one screen draws its lines.
+    let mut now = 0f32;
+    let mut frame = |until: f32| {
+        let mut shown = (0., 0.);
+        while now <= until + 1e-3 {
+            shown = (m.shift(1, short, now), m.shift(2, long, now));
+            now += 0.1;
+        }
+        shown
+    };
+    assert_eq!(frame(0.), (0., 0.));
+    assert_eq!(frame(1.9), (0., 0.), "both rest at their starts");
+    assert_eq!(frame(3.), (30., 30.), "and set off together");
+    // The short one has come round (2 s rest + 130 px at 30 px/s) and waits at its start.
+    let (a, b) = frame(8.);
+    assert_eq!(a, short, "the short line waits, one round on: its start again");
+    assert!(b > a && b < long);
+    // The next round starts both together, once the longest has come round.
+    let round = 2. + long / 30.;
+    assert_eq!(frame(round + 0.5), (0., 0.));
+    let (a, b) = frame(round + 3.);
+    assert!((a - 30.).abs() <= 3. && a == b, "together again: {a} {b}");
+}
+
+/// Y2Reborn #289 and #290: the skin's pictures for a missing cover and for Shuffle All stand in
+/// Cover Flow and the lists too, not only on Now Playing and the skin's own rows; a cover still
+/// loading keeps the calm placeholder.
+#[test]
+fn cover_flow_and_lists_take_the_skins_missing_cover_and_shuffle_pictures() {
+    let text = manifest(r##"{"now_playing": [{"type": "art", "x": 0, "y": 0, "size": 100}]}"##)
+        .replace(
+            r#""images": {"bar": "images/bar.png"}"#,
+            r#""images": {"bar": "images/bar.png", "no_cover": "images/none.png", "shuffle_all": "images/shuffle.png"}"#,
+        );
+    let files = files()
+        .with("images/none.png", b"40x40")
+        .with("images/shuffle.png", b"40x40");
+    let skin = compile("test", &text, &files).unwrap();
+    let (none, shuffle) = (skin.no_cover.unwrap(), skin.shuffle_all.unwrap());
+    let mut tracks = library(2);
+    tracks[0].genre = "Rock".into();
+    tracks[1].genre = "Rock".into();
+    tracks[1].album = "Other".into();
+    let mut ui = skinned(skin);
+    // A genre's albums in Cover Flow: All Songs, Shuffle All, then the two albums.
+    let mut m = model(Screen::Albums);
+    m.navigation.filter = "genre:Rock".into();
+    let uses = |ui: &Ui, m: &AppModel, src: [u16; 4]| {
+        ui.draw(m, &tracks, false)
+            .iter()
+            .filter(|q| q.tex == reborn_graphics::Tex::Skin && q.src == src)
+            .count()
+    };
+    assert!(uses(&ui, &m, shuffle) >= 2, "Shuffle All: cover and reflection");
+    assert_eq!(uses(&ui, &m, none), 0, "covers still loading");
+    for t in &tracks {
+        ui.mark_cover_missing(crate::components::art_key(t));
+    }
+    assert!(uses(&ui, &m, none) >= 4, "both albums: covers and reflections");
+    // The songs list draws the same picture for a song without a cover.
+    let m = model(Screen::Tracks);
+    assert!(uses(&ui, &m, none) >= 1, "the songs list");
+}
