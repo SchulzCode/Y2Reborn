@@ -357,7 +357,9 @@ impl Ui {
             }
             return Effect::None;
         }
-        if accelerate && suggested.abs() >= LETTER_SCROLL_STEPS {
+        // Albums without letters (#171) show no letter either: the row's own first letter would be
+        // the album title's, jumbled in a list ordered by artist (Y2Reborn #288).
+        if accelerate && !Self::albums_by_row(m) && suggested.abs() >= LETTER_SCROLL_STEPS {
             self.fast_scroll_until = Some(now + stay);
         }
         // Albums without letters (#171) browse cover by cover: a spin moves two at most.

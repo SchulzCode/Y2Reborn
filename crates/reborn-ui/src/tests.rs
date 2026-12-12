@@ -9434,6 +9434,8 @@ fn fast_scrolling_settings_set_the_linger_and_albums_without_letters() {
     ui.model_action(&mut m, Action::WheelClockwise(4));
     assert_eq!(m.navigation.focus, start + 2, "two albums at most");
     assert_eq!(ui.row_letter(&m, &tracks, m.navigation.focus), None);
+    // Y2Reborn #288: no bubble either, which showed the album title's letter.
+    assert!(ui.fast_scroll_until.is_none(), "no letter bubble");
     ui.model_action(&mut m, Action::WheelClockwise(1));
     assert_eq!(m.navigation.focus, start + 3, "then a row, not a letter");
     // On, as it came: the same spin brings the letters.
