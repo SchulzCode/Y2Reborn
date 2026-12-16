@@ -58,6 +58,10 @@ pub(crate) fn run() -> Result<(), String> {
     if !headless && !storage::data_ready() {
         return Err("Y2DATA is not ready; refusing mutable data on Y2ROOT".into());
     }
+    if !headless {
+        // A crash while Wheel Test was open left the controller in its test mode.
+        reborn_platform::wheel::WheelChip::recover();
+    }
     let root = PathBuf::from(option(&args, "--data-dir").unwrap_or("/data/reborn".into()));
     if !headless && root != Path::new("/data/reborn") {
         return Err("production data directory must be /data/reborn".into());
@@ -321,6 +325,7 @@ pub(crate) fn run() -> Result<(), String> {
         kernel_events: Arc::new(Mutex::new(Vec::new())),
         background,
         lyrics: Default::default(),
+        wheel_test: Default::default(),
         art: false,
         art_square: Vec::new(),
         history_seen: None,
@@ -863,6 +868,7 @@ impl MainLoop {
         self.observations(rt);
         self.periodic(rt);
         rt.lyrics_tick();
+        rt.wheel_test_tick(&self.log);
         self.render(rt);
         self.wait(rt);
         ControlFlow::Continue(())
@@ -1372,7 +1378,10 @@ impl MainLoop {
                     rt.model.playback,
                     PlaybackState::Playing | PlaybackState::Buffering
                 );
-                if wheel_clicks(lit, event.input, rt.model.settings.wheel_click, playing) {
+                // In test mode the driver's step keys are stale ones: Wheel Test makes no click of them.
+                if !rt.wheel_test_live()
+                    && wheel_clicks(lit, event.input, rt.model.settings.wheel_click, playing)
+                {
                     rt.wheel_click();
                 }
                 if let Some((_, _, _, events)) = &mut self.monitor {
@@ -2272,6 +2281,12 @@ impl MainLoop {
         };
         let interval = if rt.sleep_fade_near() {
             interval.min(Duration::from_millis(50))
+        } else {
+            interval
+        };
+        // Wheel Test reads the controller every `READ_EVERY`.
+        let interval = if rt.wheel_test_polls() {
+            interval.min(wheel_test::READ_EVERY)
         } else {
             interval
         };
