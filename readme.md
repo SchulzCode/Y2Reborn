@@ -1,5 +1,7 @@
 # Y2Reborn
 
+**Maintainers** · [Start here](STATUS.md) · [Runtime](ARCHITECTURE.md) · [Design](DESIGN.md)
+
 **The music player for the Innioasis Y2 running [Y2Linux](https://github.com/SchulzCode/Y2Linux).** Made for the
 click wheel: smooth at 60 frames per second, quick with large libraries, and it looks the way you want with seventeen
 skins. Written in Rust, it decodes with FFmpeg, draws with OpenGL ES on the Y2's GPU and keeps its library in SQLite.
@@ -85,7 +87,7 @@ skins. Written in Rust, it decodes with FFmpeg, draws with OpenGL ES on the Y2's
 
 What is known not to work yet is listed in Y2Linux's
 [known issues](https://github.com/SchulzCode/Y2Linux/blob/main/readme.md#known-issues) and in
-[Reborn's current state](docs/CURRENT_REBORN_STATE.md). Found a problem? Please
+[the release reports](https://github.com/SchulzCode/Y2Linux/tree/main/docs/validation). Found a problem? Please
 [open an issue](https://github.com/SchulzCode/Y2Reborn/issues) and send an error report from the player
 (Settings → System → Error Reports).
 
