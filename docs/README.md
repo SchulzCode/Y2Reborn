@@ -1,16 +1,14 @@
 # Reborn documentation
 
-Reborn 1.0.0-beta.9.0 is the player in **Y2Linux 1.0 Beta 9.0** (Baseline 186, 2026-10-30, tag `baseline-186`), built
-with Rust 1.99. Start with [current Reborn state](CURRENT_REBORN_STATE.md), the
-[Product UI v4](ui/REBORN-PRODUCT-UI-V4.md) design and the paired
-[Y2Linux state](https://github.com/SchulzCode/Y2Linux/blob/main/docs/CURRENT_PLATFORM_STATE.md).
+[Maintainer handoff](../STATUS.md) · [Runtime](../ARCHITECTURE.md) · [Design](../DESIGN.md) · [Historical evidence](archive/README.md)
+
 To build and install it, use Y2Linux's
 [BUILDING](https://github.com/SchulzCode/Y2Linux/blob/main/docs/BUILDING.md) and
 [INSTALL](https://github.com/SchulzCode/Y2Linux/blob/main/docs/INSTALL.md) guides.
 
 | Need | Start here |
 | --- | --- |
-| Exact current application and physical scope | [Current Reborn state](CURRENT_REBORN_STATE.md) |
+| Application scope and hardware evidence | [Handoff](../STATUS.md) and [historical notes](CURRENT_REBORN_STATE.md) |
 | Skins: format, screens, elements, installing | [Reborn skins](skins.md) |
 | Lyrics: `.lrc` files and lyrics in tags | [Lyrics](lyrics.md) |
 | Responsiveness, rendering, startup and idle measurements | [Performance pass](validation/REBORN-PLATFORM-V1-PERFORMANCE.md) |
