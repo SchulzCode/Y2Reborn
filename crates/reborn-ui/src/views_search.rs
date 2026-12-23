@@ -50,6 +50,17 @@ pub(crate) fn window(heights: &[f32], focus: usize, scroll: usize) -> usize {
     fit_from(heights, first, focus, VIEW_H)
 }
 
+/// `components::list_middle` for rows of differing heights: the first row shown when a list opens
+/// on `focus`.
+pub(crate) fn middle(heights: &[f32], focus: usize) -> usize {
+    let Some(last) = heights.len().checked_sub(1) else {
+        return 0;
+    };
+    let focus = focus.min(last);
+    let above = fit_from(heights, 0, focus, (VIEW_H + heights[focus]) / 2.);
+    above.min(fit_from(heights, 0, last, VIEW_H))
+}
+
 /// The first row, from `first` on, from which the rows down to `focus` fit in `view` (the focus
 /// alone when it is taller). Walked up from the focus, over the rows that fit: summing every row
 /// from `first` again for each step down took a pass over thousands of rows when a long Up Next
@@ -355,6 +366,26 @@ mod tests {
         // Up to the first artist: back to the top.
         assert_eq!(window(&h, 2, 4), 0);
         assert_eq!(window(&[], 3, 3), 0);
+    }
+
+    #[test]
+    fn a_list_opens_with_its_focus_in_the_middle() {
+        // Headings among the rows, as in Up Next.
+        let h: Vec<f32> = (0..20)
+            .map(|i| if i % 5 == 0 { HEADING_ROW } else { ROW })
+            .collect();
+        for focus in 0..h.len() {
+            let first = middle(&h, focus);
+            let centre = h[first..focus].iter().sum::<f32>() + h[focus] / 2.;
+            let at_an_end = first == 0 || h[first..].iter().sum::<f32>() <= VIEW_H;
+            assert!(
+                at_an_end || (0.0..ROW).contains(&(VIEW_H / 2. - centre)),
+                "focus {focus}: first {first}"
+            );
+        }
+        // The last page is full.
+        assert!(h[middle(&h, 19) - 1..].iter().sum::<f32>() > VIEW_H);
+        assert_eq!(middle(&[], 3), 0);
     }
 
     /// `window` as it was: the rows from the first to the focus summed again for every step.

@@ -283,11 +283,9 @@ impl Ui {
 }
 
 impl Ui {
-    /// Up Next opens on the song playing; the history is a scroll up.
+    /// Up Next opens on the song playing, the last songs of the history above it.
     pub(crate) fn open_up_next(&self, m: &mut AppModel, tracks: &[Track]) {
-        let now = self.up_next(m, tracks).now_row();
-        m.navigation.focus = now;
-        m.navigation.scroll = now;
+        m.navigation.focus = self.up_next(m, tracks).now_row();
         self.up_next_focus.replace(None);
     }
 

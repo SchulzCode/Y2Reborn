@@ -218,6 +218,16 @@ impl Ui {
         m.navigation.modal_focus = focus;
     }
 
+    /// The codec picker, from Bluetooth's settings or a device's menu: it opens on the codec
+    /// preferred.
+    pub(crate) fn open_codec_picker(&self, m: &mut AppModel) {
+        let choices = &self.bluetooth.codec_choices;
+        let preferred = |c: &CodecPreference| *c == m.settings.codec_preference;
+        let focus = choices.iter().position(preferred).unwrap_or(0);
+        Self::open_modal(m, Modal::CodecPicker);
+        m.navigation.modal_focus = focus;
+    }
+
     pub(crate) fn context_action(
         &mut self,
         m: &mut AppModel,
@@ -258,6 +268,10 @@ impl Ui {
             Self::close_modal(m);
             if let Some(book) = m.book.as_ref().map(|b| b.key.clone()) {
                 Self::go(m, Screen::Book, book.clone());
+                // On the chapter playing; the page's buttons come before the first.
+                if let Some(now) = views_books::now(m) {
+                    m.navigation.focus = self.header_lead(m, tracks) + now.index;
+                }
                 return Effect::LoadChapters(book);
             }
             return Effect::None;
@@ -406,7 +420,7 @@ impl Ui {
                 return Effect::None;
             }
             "bt_codec" => {
-                Self::open_modal(m, Modal::CodecPicker);
+                self.open_codec_picker(m);
                 return Effect::None;
             }
             _ => {}

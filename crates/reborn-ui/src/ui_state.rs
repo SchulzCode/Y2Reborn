@@ -36,6 +36,9 @@ impl Ui {
                 .find(|i| self.row_at(m, tracks, *i).is_some_and(|r| r.enabled))
                 .unwrap_or(0);
         }
+        if m.navigation.opened {
+            self.place_opened(m, tracks);
+        }
         if m.screen == Screen::Queue {
             self.follow_moving(m, tracks);
             self.up_next_focus.replace(

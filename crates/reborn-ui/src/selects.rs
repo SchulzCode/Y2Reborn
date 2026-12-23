@@ -246,7 +246,7 @@ impl Ui {
                 Effect::None
             }
             "codec_preference" => {
-                Self::open_modal(m, Modal::CodecPicker);
+                self.open_codec_picker(m);
                 Effect::None
             }
             "ldac_quality" => {

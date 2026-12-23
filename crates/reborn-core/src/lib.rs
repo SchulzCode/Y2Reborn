@@ -708,6 +708,8 @@ pub struct NavigationState {
     /// Where the library's lists were left, newest last: opening one again, forward too, returns
     /// to that row (Y2Reborn #284). Not saved across restarts.
     pub remembered: Vec<NavigationFrame>,
+    /// The list was just opened: `Ui::normalize` puts its selected row in the middle, once.
+    pub opened: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

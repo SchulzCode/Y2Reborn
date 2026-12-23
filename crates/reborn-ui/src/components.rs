@@ -7,7 +7,7 @@ use crate::{
     theme::{alpha, color, fade, mix, HEIGHT, WIDTH},
     Ui,
 };
-use reborn_core::{AppModel, AudioOutput, Track};
+use reborn_core::{AppModel, AudioOutput, Modal, Track};
 
 mod status;
 pub(crate) use status::status_cluster;
@@ -603,7 +603,25 @@ pub fn sheet_top(rows: usize, no_subtitle: bool) -> (f32, f32) {
     (HEIGHT - h - 8., head)
 }
 
-pub fn action_sheet(c: &mut Canvas, title: &str, subtitle: &str, rows: &[SheetRow], focus: usize) {
+/// A sheet's first row shown. A picker opens on a value, which stands in the middle; a menu opens
+/// at its top and scrolls once the focus passes its last row.
+pub fn sheet_first(m: &AppModel, focus: usize, visible: usize, count: usize) -> usize {
+    match m.navigation.modal {
+        Some(Modal::SleepTimer | Modal::EqBand(_) | Modal::DateField(_) | Modal::CodecPicker) => {
+            list_middle(focus, visible, count)
+        }
+        _ => (focus + 1).saturating_sub(visible),
+    }
+}
+
+pub fn action_sheet(
+    c: &mut Canvas,
+    m: &AppModel,
+    title: &str,
+    subtitle: &str,
+    rows: &[SheetRow],
+    focus: usize,
+) {
     let scrim_at = c.draw.len();
     scrim(c, false);
     let body = c.draw.len();
@@ -618,7 +636,7 @@ pub fn action_sheet(c: &mut Canvas, title: &str, subtitle: &str, rows: &[SheetRo
     if !subtitle.is_empty() {
         c.text_mid(x + 20., y + 40., w - 40., subtitle, Face::R11, color::MUTED);
     }
-    let start = focus.saturating_sub(visible.saturating_sub(1));
+    let start = sheet_first(m, focus, visible, rows.len());
     for (i, row) in rows.iter().enumerate().skip(start).take(visible) {
         let ry = y + head + (i - start) as f32 * row_h;
         let selected = i == focus && row.enabled;
@@ -1101,6 +1119,14 @@ pub fn list_window(m: &AppModel, focus: usize, visible: usize) -> usize {
         .scroll
         .min(focus)
         .max((focus + 1).saturating_sub(visible))
+}
+
+/// The first row shown so the focused one stands in the middle of `visible` (the upper of two
+/// middle rows); a list stops at its ends.
+pub fn list_middle(focus: usize, visible: usize, count: usize) -> usize {
+    focus
+        .saturating_sub(visible.saturating_sub(1) / 2)
+        .min(count.saturating_sub(visible))
 }
 
 /// A rounded square tinted with `tint`, `icon` in the middle in that colour

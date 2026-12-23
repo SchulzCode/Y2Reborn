@@ -147,6 +147,8 @@ fn sound_quality() -> AppModel {
 
 fn select_key(ui: &mut Ui, m: &mut AppModel, key: &str) -> Effect {
     let tracks = std::mem::take(&mut m.library.tracks);
+    // As before each frame: a page just opened is on its row by the time one is chosen.
+    ui.normalize(m, &tracks);
     let rows = ui.rows(m, &tracks);
     m.library.tracks = tracks;
     m.navigation.focus = rows
@@ -4093,6 +4095,9 @@ fn the_artist_page_asks_for_the_covers_beside_the_three_it_shows() {
     assert_eq!(wanted(&ui, &m), (6..=10).map(key).collect::<Vec<_>>());
     ui.set_resident_thumbs((0..12).map(key));
     assert!(wanted(&ui, &m).is_empty());
+    // After the page's own cover: the album in focus stands between its neighbours.
+    ui.set_resident_thumbs([]);
+    assert_eq!(wanted(&ui, &m)[1..4], [4, 5, 6].map(key));
 }
 
 #[test]
@@ -8692,6 +8697,134 @@ fn settings_pages_keep_their_rows_until_the_focus_reaches_an_edge() {
     assert_eq!(up, [5, 5, 5, 5, 5, 4, 3, 2, 1, 0]);
 }
 
+/// A list opens on its selected row, in the middle; from there the wheel scrolls it as always and
+/// Back returns to it as it was left.
+#[test]
+fn a_list_opens_on_its_selected_row_in_the_middle() {
+    let mut ui = radios();
+    ui.themes = (0..20)
+        .map(|i| skin::SkinInfo {
+            id: format!("skin{i:02}"),
+            ..Default::default()
+        })
+        .collect();
+    // The skin in use is row 11 of 22, after Reborn and Reborn Light.
+    let mut m = app(Screen::SettingsDisplay);
+    m.settings.theme = "skin09".into();
+    assert_eq!(select_key(&mut ui, &mut m, "theme"), Effect::ScanThemes);
+    let mut seen = vec![];
+    for _ in 0..5 {
+        ui.normalize(&mut m, &[]);
+        seen.push((m.navigation.focus, m.navigation.scroll));
+        ui.model_action(&mut m, Action::NavigateDown);
+    }
+    assert_eq!(seen, [(11, 9), (12, 9), (13, 9), (14, 9), (15, 10)]);
+
+    // A settings page counts its rows as it is drawn; a list stops at its ends.
+    let first = |focus| {
+        ui.opening.set(true);
+        ui.group_window(&m, focus, 5, 10)
+    };
+    assert_eq!([0, 1, 5, 8, 9].map(first), [0, 0, 3, 5, 5]);
+    // Back finds the page as it was left, whatever was drawn since.
+    assert_eq!(first(5), 3);
+    ui.opening.set(false);
+    ui.group_window(&app(Screen::Customize), 9, 5, 10);
+    assert_eq!(ui.group_window(&m, 5, 5, 10), 3);
+
+    let mut m = app(Screen::Tracks);
+    (m.navigation.focus, m.navigation.scroll) = (5, 5);
+    Ui::go(&mut m, Screen::NowPlaying, "");
+    ui.model_action(&mut m, Action::Back);
+    ui.normalize(&mut m, &library());
+    assert_eq!((m.navigation.focus, m.navigation.scroll), (5, 5));
+}
+
+/// Chapters in Now Playing's menu opens on the chapter playing, in the middle; that look leaves the
+/// book's page from Audiobooks on Continue, where Select keeps the listener's place.
+#[test]
+fn chapters_open_on_the_one_playing_and_the_books_page_on_continue() {
+    use reborn_core::books::{books, Listening, Span};
+    let mut ui = radios();
+    let mut m = app(Screen::NowPlaying);
+    with_book(&mut m);
+    let tracks = m.library.tracks.clone();
+    let book = books(&tracks).remove(0);
+    m.replace_queue(vec![tracks[book.parts[0]].clone()], 0)
+        .unwrap();
+    // Ten chapters of 6 s; the sixth plays.
+    let mut listening = Listening::new(&book, &tracks, 1.0);
+    listening.chapters = (0..10)
+        .map(|n| Span {
+            part: 0,
+            start_ms: n * 6_000,
+            end_ms: 0,
+            title: format!("Kapitel {n}"),
+        })
+        .collect();
+    m.book = Some(listening);
+    m.position_ms = 31_000;
+    let on = |ui: &Ui, m: &AppModel| ui.rows(m, &tracks)[m.navigation.focus].key.clone();
+
+    menu_select(&mut ui, &mut m, "book_chapters");
+    ui.normalize(&mut m, &tracks);
+    assert_eq!((m.screen, on(&ui, &m)), (Screen::Book, "chapter:5".into()));
+    assert_eq!(m.navigation.scroll, 4, "between the fifth and the seventh");
+    ui.model_action(&mut m, Action::Back);
+    assert_eq!(m.screen, Screen::NowPlaying);
+
+    m.screen = Screen::Audiobooks;
+    select_key(&mut ui, &mut m, &format!("book:{}", book.key));
+    assert_eq!(
+        (m.screen, on(&ui, &m)),
+        (Screen::Book, "book_resume".into())
+    );
+}
+
+/// Countries, genres and stations arrive after their page has opened: the list then opens on the
+/// row it was left at, in the middle. Back before that finds Radio as it was.
+#[test]
+fn a_radio_list_opens_on_its_row_once_it_has_arrived() {
+    let mut ui = radios();
+    let mut m = app(Screen::Radio);
+    for place in [(0, 0), (17, 15)] {
+        select_key(&mut ui, &mut m, "radio_genres");
+        ui.normalize(&mut m, &[]);
+        assert_eq!(m.navigation.focus, 0, "only Back, while it loads");
+        ui.radio.categories = vec![Default::default(); 30];
+        ui.radio.loading = false;
+        ui.normalize(&mut m, &[]);
+        assert_eq!((m.navigation.focus, m.navigation.scroll), place);
+        m.navigation.focus = 17;
+        ui.model_action(&mut m, Action::Back);
+    }
+    select_key(&mut ui, &mut m, "radio_genres");
+    ui.normalize(&mut m, &[]);
+    ui.model_action(&mut m, Action::Back);
+    ui.normalize(&mut m, &[]);
+    // Seven rows, six of them shown: not moved to the middle.
+    assert_eq!((m.navigation.focus, m.navigation.scroll), (4, 0));
+}
+
+/// A picker that slides up opens on its value, in the middle; a menu scrolls past its last row.
+#[test]
+fn a_sheet_picker_opens_on_its_value_in_the_middle() {
+    let mut ui = radios();
+    let mut m = app(Screen::NowPlaying);
+    // 30 min, row 7 of 15.
+    Ui::open_sleep_timer(&mut m);
+    assert_eq!(m.navigation.modal_focus, 7);
+    let first = |m: &AppModel, focus| components::sheet_first(m, focus, 6, 15);
+    assert_eq!([0, 7, 14].map(|focus| first(&m, focus)), [0, 5, 9]);
+    m.navigation.modal = Some(Modal::ContextMenu);
+    assert_eq!([0, 7, 14].map(|focus| first(&m, focus)), [0, 2, 9]);
+
+    ui.bluetooth.codec_choices = vec![CodecPreference::Sbc, CodecPreference::Aac];
+    m.settings.codec_preference = CodecPreference::Aac;
+    ui.open_codec_picker(&mut m);
+    assert_eq!(m.navigation.modal_focus, 1);
+}
+
 /// A genre folder as the Reddit report (2026-10-26) keeps it: loose songs
 /// named "Title - Artist", album folders, a compilation without an album
 /// artist; in library order (artist first), as the database hands it over.
@@ -10195,7 +10328,11 @@ fn library_lists_remember_their_row_going_forward_too() {
     Ui::back(&mut m);
     assert_eq!(m.screen, Screen::Home);
     Ui::go(&mut m, Screen::Artists, "");
-    assert_eq!((m.navigation.focus, m.navigation.scroll), (37, 30), "back at the artist left");
+    assert_eq!(
+        (m.navigation.focus, m.navigation.scroll),
+        (37, 30),
+        "back at the artist left"
+    );
     // Home's own button keeps it too.
     m.navigation.focus = 12;
     Ui::home(&mut m);
@@ -10224,11 +10361,17 @@ fn library_lists_remember_their_row_going_forward_too() {
 fn favorites_rows_carry_a_heart() {
     use crate::canvas::Icon;
     use crate::components::favorite_icon;
-    assert_eq!(favorite_icon("fav_toggle", "Add to Favorites"), Some(Icon::Heart));
+    assert_eq!(
+        favorite_icon("fav_toggle", "Add to Favorites"),
+        Some(Icon::Heart)
+    );
     assert_eq!(
         favorite_icon("fav_toggle", "Remove from Favorites"),
         Some(Icon::HeartOn)
     );
-    assert_eq!(favorite_icon("radio_favorite", "Add to Favorites"), Some(Icon::Heart));
+    assert_eq!(
+        favorite_icon("radio_favorite", "Add to Favorites"),
+        Some(Icon::Heart)
+    );
     assert_eq!(favorite_icon("play_next", "Play Next"), None);
 }

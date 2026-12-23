@@ -27,6 +27,7 @@ impl Ui {
         m.navigation.focus = focus;
         m.navigation.scroll = scroll;
         m.navigation.filter = filter;
+        m.navigation.opened = true;
         Self::close_modal(m);
     }
 
@@ -57,7 +58,11 @@ impl Ui {
 
     /// Keep the row of the list being left.
     fn remember(m: &mut AppModel) {
-        if !Self::remembers(m.screen) {
+        // A look at the chapters from Now Playing keeps no row: from Audiobooks the page opens on
+        // Continue, not on a chapter that Select would start over.
+        let look =
+            m.screen == Screen::Book && m.navigation.stack.last() == Some(&Screen::NowPlaying);
+        if look || !Self::remembers(m.screen) {
             return;
         }
         let nav = &mut m.navigation;
@@ -73,6 +78,36 @@ impl Ui {
             scroll: nav.scroll,
             filter: filter.clone(),
         });
+    }
+
+    /// Place the list just opened: a picker selects its current choice (the row with the check),
+    /// and the selected row stands in the middle. From there the wheel scrolls it as always.
+    pub(crate) fn place_opened(&self, m: &mut AppModel, tracks: &[Track]) {
+        if matches!(m.screen, Screen::RadioStations | Screen::RadioCategories) {
+            // Until the directory has sent the list, its page holds only Back or Try Again.
+            if self.radio.loading || self.radio.error.is_some() {
+                return;
+            }
+            let (row, _) = Self::recall(m, m.screen, &m.navigation.filter);
+            m.navigation.focus = row.min(self.row_count(m, tracks).saturating_sub(1));
+        }
+        m.navigation.opened = false;
+        let choice = |r: &Item| r.kind == RowKind::Check(true);
+        if let Some(row) = pages::page(self, m, tracks).rows.iter().position(choice) {
+            m.navigation.focus = row;
+        }
+        let (focus, count) = (m.navigation.focus, self.row_count(m, tracks));
+        m.navigation.scroll = if self.native_search(m, tracks) {
+            views_search::middle(&self.search_heights(m, tracks), focus)
+        } else if self.native_header_page(m, tracks) {
+            // The rows under the header, without its buttons.
+            let lead = self.header_lead(m, tracks);
+            let (row, rows) = (focus.saturating_sub(lead), count.saturating_sub(lead));
+            components::list_middle(row, components::PAGE_ROWS, rows)
+        } else {
+            components::list_middle(focus, self.visible_count(m, tracks), count)
+        };
+        self.opening.set(true);
     }
 
     /// The row a list was left at, or its top. `normalize` keeps it inside a list that shrank.
@@ -106,6 +141,7 @@ impl Ui {
             return;
         }
         Self::remember(m);
+        m.navigation.opened = false;
         if let Some(previous) = m.navigation.history.pop() {
             m.navigation.stack.pop();
             m.screen = previous.screen;

@@ -2235,8 +2235,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let themes = themes.clone();
         case!("52-theme-picker", at(Screen::Theme, ""), move |ui, m| {
             ui.themes = themes.clone();
-            m.navigation.focus = 1;
-            m.settings.theme = themes.first().map(|t| t.id.clone()).unwrap_or_default();
+            let used = themes.get(themes.len() / 2);
+            m.settings.theme = used.map(|t| t.id.clone()).unwrap_or_default();
+            m.navigation.opened = true;
         });
     }
 

@@ -564,7 +564,7 @@ impl Scene<'_> {
                 Some(s) => {
                     let count = s.rows.len();
                     let focus = s.focus.min(count.saturating_sub(1));
-                    let start = focus.saturating_add(1).saturating_sub(rows);
+                    let start = components::sheet_first(self.m, focus, rows, count);
                     (
                         s.rows.iter().skip(start).take(rows).cloned().collect(),
                         count,
@@ -1012,7 +1012,9 @@ impl Marquees {
             .texts
             .values()
             .filter(|(_, seen, _)| now - *seen < 0.5)
-            .fold((0f32, 0f32), |(s, l), (since, _, t)| (s.max(*since), l.max(*t)));
+            .fold((0f32, 0f32), |(s, l), (since, _, t)| {
+                (s.max(*since), l.max(*t))
+            });
         let round = MARQUEE_REST + longest / MARQUEE_SPEED;
         let phase = (now - start).max(0.) % round;
         ((phase - MARQUEE_REST).max(0.) * MARQUEE_SPEED)

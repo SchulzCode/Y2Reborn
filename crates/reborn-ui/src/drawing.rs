@@ -7,6 +7,7 @@ impl Ui {
         self.spinner_drawn.set(false);
         glyph_cache::begin_frame();
         let mut frame = screens::draw(self, m, tracks, has_art);
+        self.opening.set(false);
         self.flow.borrow_mut().end_frame();
         // Each screen is recoloured before the slide keeps it, so a slide into or out of a film
         // recolours only the other screen.

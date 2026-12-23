@@ -619,9 +619,11 @@ pub struct Ui {
     /// smoothed levels the wave last showed, when.
     heard: Option<Levels>,
     shown_levels: RefCell<Option<(Levels, Instant)>>,
-    /// A settings page's first row shown, as last drawn (its own window:
+    /// Each settings page's first row shown, as last drawn (its own window:
     /// the rows fit under its text differ from page to page).
-    group_scroll: RefCell<Option<(Screen, String, usize)>>,
+    group_scroll: RefCell<HashMap<(Screen, String), usize>>,
+    /// The next frame is the first of a list just opened: a settings page starts in the middle.
+    opening: std::cell::Cell<bool>,
     /// Select Songs: the rows chosen on one list.
     pub selection: Option<Selection>,
     /// The playing position as last reported, and when: Now Playing moves
