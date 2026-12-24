@@ -782,9 +782,12 @@ impl Ui {
         if let Some(screen) = route(key) {
             Self::go(m, screen, "");
             if screen == Screen::Balance {
-                // 21 rows: open on the current balance, not Left +10 dB.
-                m.navigation.focus =
-                    (m.settings.balance + reborn_core::MAX_BALANCE).max(0) as usize;
+                // 22 rows: open on the current choice, not Left +10 dB.
+                m.navigation.focus = self
+                    .rows(m, tracks)
+                    .iter()
+                    .position(|r| r.kind == RowKind::Check(true))
+                    .unwrap_or(0);
             }
             // The picker lists what is installed now (skins arrive over MTP).
             return if screen == Screen::Theme {

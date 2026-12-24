@@ -1181,6 +1181,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             m.navigation.focus = 4;
         }
     );
+    case!("29f-crossfeed", at(Screen::Balance, ""), |_, m| {
+        m.settings.crossfeed = true;
+        m.navigation.focus = 11;
+    });
     case!(
         "28b-eq-profiles",
         at(Screen::Equalizer, "profile"),
@@ -2150,7 +2154,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     // The last rows of a long settings page: the list scrolls as Artists does.
     case!("51e-balance-last", at(Screen::Balance, ""), |_, m| {
-        m.navigation.focus = 20;
+        m.navigation.focus = 21;
     });
     // Home and Music (UI v4 phase 2)
     case!("53-home-menu", at(Screen::HomeMenu, ""), |_, m| {

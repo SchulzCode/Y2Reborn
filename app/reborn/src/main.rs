@@ -3,6 +3,7 @@ mod artwork;
 mod background;
 mod books;
 mod buttons;
+mod crossfeed;
 mod dark;
 mod diagnostics;
 mod eq_files;
@@ -876,6 +877,9 @@ fn recover_settings(path: &Path) -> Option<reborn_core::Settings> {
     settings.balance = settings
         .balance
         .clamp(-reborn_core::MAX_BALANCE, reborn_core::MAX_BALANCE);
+    if settings.crossfeed {
+        settings.balance = 0;
+    }
     settings.crossfade_ms = settings.crossfade_ms.min(30_000);
     settings.sanitize_eq();
     settings.brightness = settings.brightness.clamp(BRIGHTNESS_MIN, 100);

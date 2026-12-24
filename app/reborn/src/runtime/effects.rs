@@ -282,13 +282,8 @@ impl Runtime {
             Effect::ForgetAllWifi => self.on_forget_all_wifi()?,
             Effect::ForgetAllBluetooth => self.on_forget_all_bluetooth()?,
             Effect::ClearCache => self.on_clear_cache()?,
-            Effect::SetBalance(balance) => {
-                self.model.settings.balance =
-                    balance.clamp(-reborn_core::MAX_BALANCE, reborn_core::MAX_BALANCE);
-                self.playback.set_balance(self.model.settings.balance);
-                self.dirty.mark_both();
-                self.checkpoint();
-            }
+            Effect::SetBalance(balance) => self.on_set_balance(balance, false),
+            Effect::SetCrossfeed => self.on_set_balance(0, true),
             Effect::SetCrossfade(milliseconds) => self.on_set_crossfade(milliseconds)?,
             Effect::SetGapless(enabled) => self.on_set_gapless(enabled)?,
             Effect::ScanThemes => self.scan_themes(),

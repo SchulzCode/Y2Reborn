@@ -30,7 +30,7 @@ impl Runtime {
         }
         // The output may just have become headphones with their own volume.
         self.sync_bt_volume();
-        self.playback.set_balance(self.model.settings.balance);
+        self.follow_balance();
         // Restore coordinator-owned cores before decoder/device startup.
         self.playback_hints
             .publish(reborn_platform::workload::playback_class(

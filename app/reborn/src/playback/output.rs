@@ -1,6 +1,7 @@
-//! The sink thread ("audio"): opens, keeps and switches the sink and writes the PCM it is sent, with volume, balance, hold and the level meter.
+//! The sink thread ("audio"): opens, keeps and switches the sink and writes the PCM it is sent, with volume, balance, crossfeed, hold and the level meter.
 use super::click::{Click, CLICK_KEEP, LINGER};
 use super::*;
+use crate::crossfeed::Crossfeed;
 use std::ops::ControlFlow;
 
 /// What the thread owns and shares with `Playback`.
@@ -14,6 +15,7 @@ pub(super) struct SinkWorker {
     pub(super) sink_tempo: Arc<AtomicU64>,
     pub(super) sink_volume: Arc<AtomicU8>,
     pub(super) sink_balance: Arc<AtomicI8>,
+    pub(super) sink_crossfeed: Arc<AtomicBool>,
     pub(super) sink_hold: Arc<AtomicBool>,
     /// A wheel click was asked for (#67), and the wired sink it may open (#77).
     pub(super) sink_click: Arc<AtomicBool>,
@@ -109,6 +111,7 @@ impl SinkWorker {
                     st.sink_format = spec.format;
                     st.gain = opening_gain(volume, st.rate, false, false, carried).0;
                     st.gain.mono(spec.speaker);
+                    st.crossfeed.reset();
                     st.started = false;
                     st.eof = false;
                     let wired = reborn_audio::wired_epoch();
@@ -408,7 +411,7 @@ impl SinkWorker {
         ControlFlow::Continue(())
     }
 
-    /// Write what is pending to the sink, with volume, balance and the level meter.
+    /// Write what is pending to the sink, with volume, balance, crossfeed and the level meter.
     fn write(&mut self, st: &mut Playing) {
         if let (Some(s), Some((block, offset))) = (&mut st.sink, &mut st.pending) {
             let frame_bytes = block.format.bytes_per_frame();
@@ -421,6 +424,18 @@ impl SinkWorker {
             st.gain.hardware_volume(s.applies_volume(), volume);
             st.gain.target(volume);
             st.gain.balance(self.sink_balance.load(Ordering::Relaxed));
+            let speaker = st.open_spec.as_ref().is_some_and(|(spec, _)| spec.speaker);
+            // Once per frame, also when the sink takes only a part: the filter has a memory.
+            if self.sink_crossfeed.load(Ordering::Relaxed) && !speaker {
+                st.crossfeed.process(
+                    &mut block.data[st.crossfeed_end..end],
+                    block.format,
+                    block.rate,
+                );
+            } else {
+                st.crossfeed.reset();
+            }
+            st.crossfeed_end = end;
             let scaled = st.gain.render(&block.data[*offset..end], block.format);
             match s.write(&scaled) {
                 Ok(n) => {
@@ -806,6 +821,9 @@ pub(super) struct Playing {
     started: bool,
     pending: Option<(Pcm, usize)>,
     gain: VolumeRamp,
+    crossfeed: Crossfeed,
+    /// How far the pending block went through it, in bytes.
+    crossfeed_end: usize,
     sink_format: PcmFormat,
     rate: u32,
     correlation: u64,
@@ -828,6 +846,8 @@ impl Playing {
             rate,
             sink_format: PcmFormat::S32LE,
             gain: VolumeRamp::new(100, rate),
+            crossfeed: Crossfeed::default(),
+            crossfeed_end: 0,
             pending: None,
             started: false,
             eof: false,
@@ -847,6 +867,7 @@ impl Playing {
     /// taking audio for 3 s, which ended internet radio 2-3 minutes into dark playback.
     pub(super) fn accept(&mut self, block: Pcm) {
         self.pending = Some((block, 0));
+        self.crossfeed_end = 0;
         self.last_progress = Instant::now();
     }
     /// The sink took nothing of the pending block for `WRITE_STUCK`.
@@ -917,7 +938,10 @@ mod tests {
         // The last write was long ago: the station stalled and the decoder had nothing.
         st.last_progress = long_ago();
         st.accept(block());
-        assert!(!st.write_stuck(), "a station that comes back must keep playing");
+        assert!(
+            !st.write_stuck(),
+            "a station that comes back must keep playing"
+        );
     }
 
     #[test]
@@ -933,5 +957,179 @@ mod tests {
         let mut st = Playing::new();
         st.last_progress = long_ago();
         assert!(!st.write_stuck());
+    }
+
+    struct ScriptedSink {
+        takes: Vec<usize>,
+        written: Arc<Mutex<Vec<u8>>>,
+    }
+    impl AudioSink for ScriptedSink {
+        fn parameters(&self) -> reborn_audio::Parameters {
+            reborn_audio::Parameters {
+                rate: 44_100,
+                period: 512,
+                buffer: 4096,
+                format: PcmFormat::S16LE,
+                channels: 2,
+                hardware_mixer_gain_db: None,
+                device: "test".into(),
+                fallback: false,
+                fallback_reason: String::new(),
+                hp_level_live: None,
+                level_raised: false,
+            }
+        }
+        fn write(&mut self, pcm: &[u8]) -> Result<usize, String> {
+            let frames = pcm.len() / PcmFormat::S16LE.bytes_per_frame();
+            let take = self.takes.pop().unwrap_or(frames).min(frames);
+            self.written
+                .lock()
+                .unwrap()
+                .extend_from_slice(&pcm[..take * PcmFormat::S16LE.bytes_per_frame()]);
+            Ok(take)
+        }
+        fn discard(&mut self) -> Result<(), String> {
+            Ok(())
+        }
+        fn delay(&self) -> u64 {
+            0
+        }
+    }
+
+    fn worker(name: &str, crossfeed: bool) -> (SinkWorker, Arc<AtomicBool>) {
+        let (_st, sr) = sync_channel(1);
+        let (_pt, pr) = sync_channel(1);
+        let (et, _er) = sync_channel(8);
+        let flag = Arc::new(AtomicBool::new(crossfeed));
+        let root =
+            std::env::temp_dir().join(format!("reborn-output-{name}-{}", std::process::id()));
+        let al = Observer::new(&root).unwrap();
+        let w = SinkWorker {
+            al,
+            sr,
+            pr,
+            et,
+            se: Arc::new(AtomicU64::new(0)),
+            ab: Arc::new(AtomicU64::new(0)),
+            sink_tempo: Arc::new(AtomicU64::new(1000)),
+            sink_volume: Arc::new(AtomicU8::new(100)),
+            sink_balance: Arc::new(AtomicI8::new(0)),
+            sink_crossfeed: flag.clone(),
+            sink_hold: Arc::new(AtomicBool::new(false)),
+            sink_click: Arc::new(AtomicBool::new(false)),
+            sink_click_spec: Arc::new(Mutex::new(None)),
+            audio_state: Arc::new(Mutex::new(json!({}))),
+            meter: crate::meter::Meter::new(crate::meter::Shared::default()),
+            factory: Box::new(|_, _, _| Err("unused".into())),
+        };
+        (w, flag)
+    }
+
+    fn s16_block(frames: &[[i16; 2]]) -> Pcm {
+        let data = frames
+            .iter()
+            .flat_map(|[l, r]| [l.to_le_bytes(), r.to_le_bytes()])
+            .flatten()
+            .collect();
+        Pcm {
+            data,
+            position_ms: 0,
+            packets: 0,
+            frames: frames.len() as u64,
+            rate: 44_100,
+            format: PcmFormat::S16LE,
+        }
+    }
+
+    fn sink_spec(speaker: bool) -> SinkSpec {
+        SinkSpec {
+            output: AudioOutput::Wired,
+            rate: 44_100,
+            format: PcmFormat::S16LE,
+            physical_bits: 16,
+            valid_bits: 16,
+            channels: 2,
+            layout: "stereo".into(),
+            device: "test".into(),
+            codec: None,
+            transport_object: None,
+            transport_device: None,
+            transport: None,
+            mode: None,
+            transport_generation: 0,
+            fallback: false,
+            fallback_reason: String::new(),
+            speaker,
+        }
+    }
+
+    #[test]
+    fn crossfeed_processes_each_frame_once_across_zero_and_partial_writes() {
+        let (mut w, _) = worker("partial", true);
+        let mut st = Playing::new();
+        st.open_spec = Some((sink_spec(false), 0));
+        let frames: Vec<[i16; 2]> = (0..700)
+            .map(|i| [(i as i16) * 20, -((i as i16) * 10)])
+            .collect();
+        let raw = s16_block(&frames);
+        let mut expected = raw.data.clone();
+        Crossfeed::default().process(&mut expected, PcmFormat::S16LE, 44_100);
+
+        let written = Arc::new(Mutex::new(Vec::new()));
+        st.sink = Some(Box::new(ScriptedSink {
+            // Reversed because pop() takes from the end: 0, 100, 412, 188 frames.
+            takes: vec![188, 412, 100, 0],
+            written: written.clone(),
+        }));
+        st.accept(raw);
+        while st.pending.is_some() {
+            w.write(&mut st);
+        }
+        assert_eq!(*written.lock().unwrap(), expected);
+    }
+
+    #[test]
+    fn toggling_crossfeed_off_clears_its_state_before_turning_back_on() {
+        let (mut w, flag) = worker("toggle", true);
+        let mut st = Playing::new();
+        st.open_spec = Some((sink_spec(false), 0));
+        let written = Arc::new(Mutex::new(Vec::new()));
+        st.sink = Some(Box::new(ScriptedSink {
+            takes: vec![],
+            written: written.clone(),
+        }));
+        // Charge the capacitor with a hard-left block while crossfeed is on.
+        st.accept(s16_block(&[[20_000, 0]; 256]));
+        w.write(&mut st);
+        // Turn crossfeed off for a block, then back on over silence: no stale pop must leak.
+        flag.store(false, Ordering::Relaxed);
+        st.accept(s16_block(&[[0, 0]; 16]));
+        w.write(&mut st);
+        written.lock().unwrap().clear();
+        flag.store(true, Ordering::Relaxed);
+        st.accept(s16_block(&[[0, 0]; 16]));
+        w.write(&mut st);
+        assert!(written.lock().unwrap().iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn speaker_output_skips_crossfeed_and_preserves_the_mono_sum() {
+        let (mut w, _) = worker("speaker", true);
+        let mut st = Playing::new();
+        st.open_spec = Some((sink_spec(true), 0));
+        st.gain.mono(true);
+        let written = Arc::new(Mutex::new(Vec::new()));
+        st.sink = Some(Box::new(ScriptedSink {
+            takes: vec![],
+            written: written.clone(),
+        }));
+        // Opposite polarity then sudden positive jump: crossfeed would clip L and skew (L+R)/2.
+        let mut frames = vec![[-30_000i16, 30_000]; 64];
+        frames.extend([[32_000i16, 16_000]; 16]);
+        let raw = s16_block(&frames);
+        let expected = st.gain.render(&raw.data, PcmFormat::S16LE);
+        st.accept(raw);
+        w.write(&mut st);
+        assert_eq!(*written.lock().unwrap(), expected);
     }
 }

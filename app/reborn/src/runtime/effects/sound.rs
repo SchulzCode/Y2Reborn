@@ -171,6 +171,22 @@ impl Runtime {
         Ok(())
     }
 
+    /// `Effect::SetBalance` and `Effect::SetCrossfeed`: one choice, so each replaces the other.
+    pub(crate) fn on_set_balance(&mut self, balance: i8, crossfeed: bool) {
+        self.model.settings.balance =
+            balance.clamp(-reborn_core::MAX_BALANCE, reborn_core::MAX_BALANCE);
+        self.model.settings.crossfeed = crossfeed;
+        self.follow_balance();
+        self.dirty.mark_both();
+        self.checkpoint();
+    }
+
+    /// Playback takes the balance and crossfeed that are set.
+    pub(crate) fn follow_balance(&self) {
+        self.playback.set_balance(self.model.settings.balance);
+        self.playback.set_crossfeed(self.model.settings.crossfeed);
+    }
+
     /// `Effect::SetCrossfade`.
     pub(crate) fn on_set_crossfade(&mut self, milliseconds: u32) -> Result<(), String> {
         self.model.settings.crossfade_ms = milliseconds.min(30_000);

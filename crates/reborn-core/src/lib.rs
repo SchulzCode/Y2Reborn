@@ -887,6 +887,9 @@ pub struct Settings {
     /// the left louder (the right is lowered), positive the right.
     #[serde(default)]
     pub balance: i8,
+    /// Meier's crossfeed for headphones, chosen instead of a balance.
+    #[serde(default)]
+    pub crossfeed: bool,
     /// Headphones have followed `volume` before: their own level is the
     /// whole loudness, Reborn's software level no longer applies to them.
     #[serde(default)]
@@ -1322,6 +1325,7 @@ impl Default for Settings {
             volume: 35,
             wired_volume: None,
             balance: 0,
+            crossfeed: false,
             bluetooth_absolute_volume: false,
             codec_preference: CodecPreference::Auto,
             screen_timeout_seconds: 60,
@@ -1696,6 +1700,7 @@ pub enum Effect {
     SetBrightness(u8),
     SetCrossfade(u32),
     SetBalance(i8),
+    SetCrossfeed,
     SetGapless(bool),
     SetAlbumView(AlbumView),
     SetAlbumOrder(AlbumOrder),
@@ -2105,6 +2110,9 @@ impl AppModel {
         m.settings.prepare_wired_start();
         m.settings.crossfade_ms = m.settings.crossfade_ms.min(30_000);
         m.settings.balance = m.settings.balance.clamp(-MAX_BALANCE, MAX_BALANCE);
+        if m.settings.crossfeed {
+            m.settings.balance = 0;
+        }
         m.settings.sanitize_eq();
         m.settings.brightness = m.settings.brightness.clamp(BRIGHTNESS_MIN, 100);
         Ok(m)
@@ -2694,5 +2702,23 @@ mod queue_window_tests {
         assert_eq!(restored.queue.len(), MAX_QUEUE);
         assert_eq!(restored.current().unwrap().id, 6_000);
         assert_eq!(restored.queue_entry_ids.len(), MAX_QUEUE);
+    }
+
+    #[test]
+    fn restoring_crossfeed_clears_a_stale_balance() {
+        let path =
+            std::env::temp_dir().join(format!("reborn-crossfeed-inv-{}.json", std::process::id()));
+        let mut m = AppModel::default();
+        m.settings.crossfeed = true;
+        m.settings.balance = -4;
+        let bytes = serde_json::to_vec(
+            &serde_json::json!({"schema": super::SESSION_SCHEMA_VERSION, "model": m}),
+        )
+        .unwrap();
+        std::fs::write(&path, bytes).unwrap();
+        let restored = AppModel::restore(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(restored.settings.crossfeed);
+        assert_eq!(restored.settings.balance, 0);
     }
 }

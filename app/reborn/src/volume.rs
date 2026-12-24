@@ -221,14 +221,14 @@ pub(crate) fn decode(sample: &[u8], format: PcmFormat) -> f64 {
         PcmFormat::S32LE => f64::from(i32::from_le_bytes(sample.try_into().unwrap())),
     }
 }
-/// Round, clamp to the format's range and append.
-pub(crate) fn encode(value: f64, format: PcmFormat, out: &mut Vec<u8>) {
+/// Round, clamp to the format's range and write into `dst` (`format.bytes_per_sample()` bytes).
+pub(crate) fn encode_into(value: f64, format: PcmFormat, dst: &mut [u8]) {
     match format {
         PcmFormat::S16LE => {
             let value = value
                 .round()
                 .clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16;
-            out.extend_from_slice(&value.to_le_bytes());
+            dst.copy_from_slice(&value.to_le_bytes());
         }
         PcmFormat::S24LE | PcmFormat::S32LE => {
             let (min, max) = if format == PcmFormat::S24LE {
@@ -237,9 +237,16 @@ pub(crate) fn encode(value: f64, format: PcmFormat, out: &mut Vec<u8>) {
                 (i32::MIN, i32::MAX)
             };
             let value = value.round().clamp(f64::from(min), f64::from(max)) as i32;
-            out.extend_from_slice(&value.to_le_bytes());
+            dst.copy_from_slice(&value.to_le_bytes());
         }
     }
+}
+/// Round, clamp to the format's range and append.
+pub(crate) fn encode(value: f64, format: PcmFormat, out: &mut Vec<u8>) {
+    let mut bytes = [0u8; 4];
+    let width = format.bytes_per_sample();
+    encode_into(value, format, &mut bytes[..width]);
+    out.extend_from_slice(&bytes[..width]);
 }
 #[cfg(test)]
 mod tests {

@@ -246,6 +246,7 @@ pub struct Playback {
     volume: Arc<AtomicU8>,
     /// Left/right balance in dB, -10..=10 (negative: the left is louder).
     balance: Arc<AtomicI8>,
+    crossfeed: Arc<AtomicBool>,
     /// Paused in place: the audio thread stops writing and pauses the open
     /// device; the decoder waits on the full queue. Resume is instant.
     hold: Arc<AtomicBool>,
@@ -318,6 +319,8 @@ impl Playback {
         let sink_volume = volume.clone();
         let balance = Arc::new(AtomicI8::new(0));
         let sink_balance = balance.clone();
+        let crossfeed = Arc::new(AtomicBool::new(false));
+        let sink_crossfeed = crossfeed.clone();
         let levels = crate::meter::Shared::default();
         let meter = crate::meter::Meter::new(levels.clone());
         let hold = Arc::new(AtomicBool::new(false));
@@ -379,6 +382,7 @@ impl Playback {
             sink_tempo,
             sink_volume,
             sink_balance,
+            sink_crossfeed,
             sink_hold,
             sink_click,
             sink_click_spec,
@@ -400,6 +404,7 @@ impl Playback {
             epoch,
             volume,
             balance,
+            crossfeed,
             hold,
             click,
             click_spec,
@@ -567,6 +572,10 @@ impl Playback {
     pub(crate) fn set_balance(&self, balance: i8) {
         self.balance
             .store(balance.clamp(-MAX_BALANCE, MAX_BALANCE), Ordering::Relaxed);
+    }
+    /// Crossfeed on or off, live like the balance.
+    pub(crate) fn set_crossfeed(&self, on: bool) {
+        self.crossfeed.store(on, Ordering::Relaxed);
     }
     pub(crate) fn set_volume(&self, volume: u8) {
         self.volume.store(volume.min(100), Ordering::Relaxed);

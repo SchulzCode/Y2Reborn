@@ -277,6 +277,7 @@ impl Ui {
             k if k.starts_with("balance_set:") => {
                 Effect::SetBalance(k["balance_set:".len()..].parse().ok()?)
             }
+            "crossfeed" => Effect::SetCrossfeed,
             k if k.starts_with("theme_set:") => {
                 let id = &k["theme_set:".len()..];
                 // A skin that can't be used says why, in full (Y2Linux #161).

@@ -520,7 +520,7 @@ fn sound(ui: &Ui, m: &AppModel) -> Page {
     Page::rows(vec![
         row("Equalizer", "equalizer", eq_summary(m)).with_kind(RowKind::Chevron),
         row("Normalize Volume", "replay_gain", "").with_kind(RowKind::Toggle(normalise)),
-        row("Balance", "balance", balance_label(m.settings.balance)).with_kind(RowKind::Chevron),
+        row("Balance", "balance", balance_summary(m)).with_kind(RowKind::Chevron),
         row("Playback", "playback", playback_summary(m)).with_kind(RowKind::Chevron),
         row("Output", "output_page", output_line(ui, m)).with_kind(RowKind::Chevron),
     ])
@@ -637,19 +637,33 @@ pub(crate) fn balance_label(balance: i8) -> String {
     }
 }
 
+/// Sound's Balance value: the choice in use on its page.
+fn balance_summary(m: &AppModel) -> String {
+    if m.settings.crossfeed {
+        "Crossfeed".into()
+    } else {
+        balance_label(m.settings.balance)
+    }
+}
+
 /// Left +10 dB at the top, Center in the middle, Right +10 dB at the bottom:
 /// the louder side is raised by lowering the other (a hearing difference
-/// between the ears; user request).
+/// between the ears; user request). Crossfeed, below Center, is chosen instead.
 fn balance(m: &AppModel) -> Page {
     let max = reborn_core::MAX_BALANCE;
-    Page::rows(
+    let crossfeed = m.settings.crossfeed;
+    let mut page = Page::rows(
         (-max..=max)
             .map(|b| {
                 row(&balance_label(b), &format!("balance_set:{b}"), "")
-                    .with_kind(RowKind::Check(m.settings.balance == b))
+                    .with_kind(RowKind::Check(!crossfeed && m.settings.balance == b))
             })
             .collect(),
-    )
+    );
+    let choice = row("Crossfeed", "crossfeed", "").with_kind(RowKind::Check(crossfeed));
+    let below_center = max as usize + 1;
+    page.rows.insert(below_center, choice);
+    page
 }
 
 fn screen_timeout(m: &AppModel) -> Page {

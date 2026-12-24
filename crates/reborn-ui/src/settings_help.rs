@@ -120,9 +120,10 @@ const HELP: &[Help] = &[
     ),
     help(
         "balance",
-        "Moves the sound towards the left or the right ear.",
+        "Moves the sound towards the left or the right ear, or adds crossfeed.",
         "Balance makes one side quieter, for hearing that differs between the ears or \
-         headphones that are louder on one side. The centre plays both sides equally.",
+         headphones that are louder on one side. The centre plays both sides equally. So does \
+         Crossfeed, which lets each ear hear a little of the other side, as from speakers.",
     ),
     help(
         "playback",
@@ -503,7 +504,7 @@ pub(crate) fn restore(m: &AppModel, key: &str) -> Option<Effect> {
             Effect::SetCrossfade(d.crossfade_ms)
         }
         "balance" => {
-            differs(s.balance == d.balance)?;
+            differs(s.balance == d.balance && s.crossfeed == d.crossfeed)?;
             Effect::SetBalance(d.balance)
         }
         "speaker" => {
