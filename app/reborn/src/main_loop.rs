@@ -873,6 +873,8 @@ impl MainLoop {
         self.ui_and_jack(rt);
         self.input(rt);
         self.playback_events(rt);
+        // After the position reports are read: a remote hears where playback is now.
+        self.publish_to_remote(rt);
         self.scan_results(rt);
         self.query_results(rt);
         self.wifi_and_replies(rt);
@@ -1215,7 +1217,7 @@ impl MainLoop {
         }
     }
 
-    /// AVRCP requests and the now-playing publish; a platform shutdown intent ends the loop.
+    /// AVRCP requests; a platform shutdown intent ends the loop.
     fn remote_and_shutdown(&mut self, rt: &mut Runtime) -> ControlFlow<()> {
         if let Some(player) = &self.player {
             for request in player.actions.try_iter().take(8) {
@@ -1225,10 +1227,6 @@ impl MainLoop {
                         rt.fail("avrcp", error);
                     }
                 }
-            }
-            if self.player_publish.elapsed() >= Duration::from_millis(250) {
-                player.publish(&rt.model);
-                self.player_publish = Instant::now();
             }
         }
         if !rt.headless && self.power_poll.elapsed() >= Duration::from_millis(250) {
@@ -1422,6 +1420,16 @@ impl MainLoop {
                         "raw":self.inputs.as_mut().and_then(input::InputManager::finish_capture),
                         "clock":"CLOCK_MONOTONIC","frame_boundary":"renderer present returned"}),
             ));
+        }
+    }
+
+    /// The now-playing publish to AVRCP.
+    fn publish_to_remote(&mut self, rt: &Runtime) {
+        if let Some(player) = &self.player {
+            if self.player_publish.elapsed() >= Duration::from_millis(250) {
+                player.publish(&rt.model);
+                self.player_publish = Instant::now();
+            }
         }
     }
 

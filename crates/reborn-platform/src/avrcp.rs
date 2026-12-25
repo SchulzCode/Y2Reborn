@@ -24,6 +24,14 @@ use std::{
 
 const PLAYER: &str = "/org/reborn/player";
 const IFACE: &str = "org.mpris.MediaPlayer2.Player";
+/// A position this far from the one BlueZ works out itself was a seek.
+const SEEK_US: u64 = 2_000_000;
+/// While a book plays at another speed it drifts from BlueZ's clock all the time, so it is
+/// corrected only this far off (and at a pause).
+const PACED_SEEK_US: u64 = 10_000_000;
+/// While playing the main loop passes twice a second at least. After a gap this long it stood
+/// still and has not read its position reports yet.
+const STALL: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RemoteAction {
@@ -61,6 +69,8 @@ pub struct View {
     can_play: bool,
     can_next: bool,
     can_previous: bool,
+    /// Playing at another speed than 1x.
+    paced: bool,
 }
 impl Default for View {
     fn default() -> Self {
@@ -94,6 +104,9 @@ impl View {
                 view.track = track.map(|t| t.id.saturating_mul(4096) + at as i64);
             }
         }
+        view.paced = model
+            .book_part()
+            .is_some_and(|(book, _)| (book.speed - 1.0).abs() > 0.001);
         view
     }
     fn track(
@@ -119,6 +132,7 @@ impl View {
             can_play: track.is_some_and(|t| t.online),
             can_next: !model.queue.is_empty(),
             can_previous: !model.queue.is_empty(),
+            paced: false,
         }
     }
     fn properties(&self) -> PropMap {
@@ -154,16 +168,153 @@ impl View {
         }
         p
     }
-    fn notification(&self) -> Self {
-        let mut v = self.clone();
-        v.position_us = 0;
-        v
+    /// The same song or chapter, described the same way.
+    fn same_item(&self, other: &Self) -> bool {
+        (self.track, self.length_us) == (other.track, other.length_us)
+            && (&self.title, &self.artist, &self.album)
+                == (&other.title, &other.artist, &other.album)
+    }
+    /// The properties that differ from `last`. BlueZ takes every `Metadata` for a new track (the
+    /// position goes back to 0 and the remote is told), so it goes only with a new item.
+    fn changes(&self, last: &Self) -> PropMap {
+        let mut changed = self.properties();
+        changed.retain(|name, _| match name.as_str() {
+            "Metadata" => !self.same_item(last),
+            "PlaybackStatus" => self.status != last.status,
+            "CanPlay" | "CanPause" => self.can_play != last.can_play,
+            "CanGoNext" => self.can_next != last.can_next,
+            "CanGoPrevious" => self.can_previous != last.can_previous,
+            _ => false,
+        });
+        changed
+    }
+}
+
+/// What BlueZ last heard. It moves the position on by itself while playing.
+struct Told {
+    view: View,
+    at: Instant,
+    /// The position and time of the last reading, sent or not.
+    read: (i64, Instant),
+}
+/// What to tell BlueZ: the changed properties, and the position after a seek.
+struct Update {
+    changed: PropMap,
+    seeked: Option<i64>,
+}
+impl Told {
+    /// Just registered. BlueZ reads the properties in no fixed order and new metadata resets the
+    /// position, so take it for 0: the first update then reports where playback really is.
+    fn registered(mut view: View, at: Instant) -> Self {
+        view.position_us = 0;
+        let read = (0, at);
+        Self { view, at, read }
+    }
+    /// Where BlueZ puts the position now.
+    fn position_us(&self, now: Instant) -> i64 {
+        let ran = if self.view.status == "Playing" {
+            now.saturating_duration_since(self.at).as_micros()
+        } else {
+            0
+        };
+        self.view
+            .position_us
+            .saturating_add(i64::try_from(ran).unwrap_or(i64::MAX))
+    }
+    /// `at`: when `value` was read from the model.
+    fn update(&mut self, mut value: View, at: Instant) -> Option<Update> {
+        let changed = value.changes(&self.view);
+        let expected = if changed.contains_key("Metadata") {
+            0
+        } else {
+            self.position_us(at)
+        };
+        let playing_on = value.status == "Playing" && self.view.status == "Playing";
+        let slack = if value.paced && playing_on {
+            PACED_SEEK_US
+        } else {
+            SEEK_US
+        };
+        // A book never goes back or runs over 2x: such a jump is a seek within the drift too.
+        let ran = at.saturating_duration_since(self.read.1).as_micros() as i64;
+        let (ahead, slop) = (value.position_us - self.read.0, SEEK_US as i64);
+        let jumped =
+            !changed.contains_key("Metadata") && !(-slop..=2 * ran + slop).contains(&ahead);
+        self.read = (value.position_us, at);
+        // A station has no length and no position: BlueZ would take any for its end.
+        let far = jumped || value.position_us.abs_diff(expected) > slack;
+        let seeked = (value.length_us > 0 && far)
+            // BlueZ tells the remote of 0 only as "reached the start", which not every remote
+            // listens for: one millisecond makes it ask for the position again.
+            .then_some(value.position_us.max(1_000));
+        if changed.is_empty() && seeked.is_none() {
+            return None;
+        }
+        value.position_us = seeked.unwrap_or(expected);
+        (self.view, self.at) = (value, at);
+        Some(Update { changed, seeked })
+    }
+}
+
+impl Update {
+    /// The properties first: new metadata resets the position that `Seeked` then gives.
+    fn send(self, c: &Connection) {
+        if !self.changed.is_empty() {
+            if let Ok(signal) = Message::new_signal(
+                PLAYER,
+                "org.freedesktop.DBus.Properties",
+                "PropertiesChanged",
+            ) {
+                let _ = c.send(signal.append3(IFACE, self.changed, Vec::<String>::new()));
+            }
+        }
+        if let Some(position) = self.seeked {
+            if let Ok(signal) = Message::new_signal(PLAYER, IFACE, "Seeked") {
+                let _ = c.send(signal.append1(position));
+            }
+        }
+    }
+}
+
+/// The model's view as `publish` takes it for the thread.
+struct Reading {
+    view: View,
+    /// When `view` was read from the model.
+    at: Instant,
+    /// When `publish` was last called.
+    called: Instant,
+}
+impl Reading {
+    fn new(at: Instant) -> Self {
+        Self {
+            view: View::default(),
+            at,
+            called: at,
+        }
+    }
+    /// Whether the thread has something new to look at.
+    fn take(&mut self, value: View, now: Instant) -> bool {
+        let stalled = now.saturating_duration_since(self.called) > STALL
+            && self.view.status == "Playing"
+            && value.status == "Playing";
+        self.called = now;
+        // The first reading after a stall is behind, which would look like a seek back.
+        if stalled {
+            return false;
+        }
+        // Stamped also when nothing changed: playback that stands still has to be told.
+        self.at = now;
+        if self.view == value {
+            return false;
+        }
+        self.view = value;
+        true
     }
 }
 
 pub struct Player {
     pub actions: Receiver<RemoteAction>,
-    view: Arc<Mutex<View>>,
+    view: Arc<Mutex<Reading>>,
     stop: Arc<AtomicBool>,
     wake: UnixStream,
 }
@@ -196,7 +347,7 @@ impl Player {
         wake_reader.set_nonblocking(true)?;
         wake.set_nonblocking(true)?;
         let (sender, actions) = sync_channel(8);
-        let view = Arc::new(Mutex::new(View::default()));
+        let view = Arc::new(Mutex::new(Reading::new(Instant::now())));
         let shared = view.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let ending = stop.clone();
@@ -254,7 +405,8 @@ impl Player {
                                 }
                             }
                         } else if interface == "org.freedesktop.DBus.Properties" {
-                            if let Ok(view) = current.lock() {
+                            if let Ok(shared) = current.lock() {
+                                let view = &shared.view;
                                 if member == "GetAll"
                                     && msg.read1::<String>().is_ok_and(|v| v == IFACE)
                                 {
@@ -275,7 +427,7 @@ impl Player {
                     }),
                 );
                 let mut registered = String::new();
-                let mut last = View::default();
+                let mut told = Told::registered(View::default(), Instant::now());
                 let mut refresh = Instant::now() - Duration::from_secs(5);
                 while !ending.load(Ordering::Relaxed) {
                     if refresh.elapsed() >= Duration::from_secs(3) {
@@ -301,8 +453,7 @@ impl Player {
                                     .iter()
                                     .find(|(_, i)| i.contains_key("org.bluez.Media1"))
                                 {
-                                    let props =
-                                        shared.lock().map(|v| v.properties()).unwrap_or_default();
+                                    let (view, at) = latest(&shared);
                                     let result: Result<(), _> = c
                                         .with_proxy(
                                             owner.as_str(),
@@ -312,10 +463,11 @@ impl Player {
                                         .method_call(
                                             "org.bluez.Media1",
                                             "RegisterPlayer",
-                                            (Path::from(PLAYER), props),
+                                            (Path::from(PLAYER), view.properties()),
                                         );
                                     if result.is_ok() {
                                         registered = owner.clone();
+                                        told = Told::registered(view, at);
                                     }
                                 }
                             }
@@ -372,18 +524,11 @@ impl Player {
                     if failed {
                         break;
                     }
-                    let value = shared.lock().map(|v| v.clone()).unwrap_or_default();
-                    if !registered.is_empty() && value.notification() != last.notification() {
-                        let mut props = value.properties();
-                        props.remove("Position");
-                        if let Ok(signal) = Message::new_signal(
-                            PLAYER,
-                            "org.freedesktop.DBus.Properties",
-                            "PropertiesChanged",
-                        ) {
-                            let _ = c.send(signal.append3(IFACE, props, Vec::<String>::new()));
+                    let (value, at) = latest(&shared);
+                    if !registered.is_empty() {
+                        if let Some(update) = told.update(value, at) {
+                            update.send(&c);
                         }
-                        last = value;
                     }
                     log.heartbeat("avrcp", 10);
                 }
@@ -398,10 +543,8 @@ impl Player {
         })
     }
     pub fn publish(&self, model: &AppModel) {
-        if let Ok(mut view) = self.view.lock() {
-            let value = View::model(model);
-            if *view != value {
-                *view = value;
+        if let Ok(mut shared) = self.view.lock() {
+            if shared.take(View::model(model), Instant::now()) {
                 let _ = (&self.wake).write(&[1]);
             }
         }
@@ -412,6 +555,14 @@ impl Drop for Player {
         self.stop.store(true, Ordering::Relaxed);
         let _ = (&self.wake).write(&[1]);
     }
+}
+
+/// The model's view and when it was read.
+fn latest(shared: &Mutex<Reading>) -> (View, Instant) {
+    shared
+        .lock()
+        .map(|s| (s.view.clone(), s.at))
+        .unwrap_or_else(|_| (View::default(), Instant::now()))
 }
 
 /// Answer a call from BlueZ, unless it asked for no answer: it marks remote button presses so, and
@@ -437,12 +588,132 @@ mod tests {
         );
         assert_eq!(RemoteAction::Next.semantic(&model), Some(Action::NextTrack));
         assert_eq!(View::model(&model).status, "Playing");
-        let v = View::model(&model);
-        model.position_ms = 500;
-        assert_eq!(v.notification(), View::model(&model).notification());
         model.playback = PlaybackState::Paused;
         assert_eq!(RemoteAction::Pause.semantic(&model), None);
         assert_eq!(View::model(&model).status, "Paused");
+    }
+
+    #[test]
+    fn metadata_goes_with_a_new_item_and_a_position_jump_is_a_seek() {
+        use reborn_core::Track;
+        let song = |id| Track {
+            id,
+            title: format!("Song {id}"),
+            duration_ms: 200_000,
+            online: true,
+            ..Default::default()
+        };
+        let mut model = AppModel::default();
+        model.replace_queue(vec![song(1), song(2)], 0).unwrap();
+        model.playback = PlaybackState::Playing;
+        model.position_ms = 30_000;
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        let mut told = Told::registered(View::model(&model), start);
+        let mut tell = |model: &AppModel, now| {
+            told.update(View::model(model), now).map(|u| {
+                let mut names: Vec<String> = u.changed.into_keys().collect();
+                names.sort();
+                (names.join(" "), u.seeked)
+            })
+        };
+        // The position BlueZ may have dropped at registration.
+        assert_eq!(tell(&model, at(0)), Some((String::new(), Some(30_000_000))));
+        // Playing on is no news.
+        model.position_ms = 40_000;
+        assert_eq!(tell(&model, at(10)), None);
+        model.playback = PlaybackState::Paused;
+        assert_eq!(
+            tell(&model, at(10)),
+            Some(("PlaybackStatus".into(), None)),
+            "a pause is not a new track"
+        );
+        assert_eq!(tell(&model, at(60)), None, "paused, the position rests");
+        model.position_ms = 90_000;
+        assert_eq!(
+            tell(&model, at(61)),
+            Some((String::new(), Some(90_000_000)))
+        );
+        model.position_ms = 0;
+        assert_eq!(
+            tell(&model, at(62)),
+            Some((String::new(), Some(1_000))),
+            "back to the start"
+        );
+        model.queue_position = 1;
+        assert_eq!(tell(&model, at(63)), Some(("Metadata".into(), None)));
+    }
+
+    #[test]
+    fn a_stalled_main_loop_is_no_seek() {
+        let mut view = View::model(&AppModel::default());
+        view.status = "Playing".into();
+        view.length_us = 200_000_000;
+        view.position_us = 30_000_000;
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut reading = Reading::new(start);
+        reading.take(view.clone(), start);
+        let mut told = Told::registered(view.clone(), start);
+        (told.view.position_us, told.read.0) = (view.position_us, view.position_us);
+        // Five seconds without a pass: the model still has a position from before.
+        view.position_us = 30_200_000;
+        assert!(!reading.take(view.clone(), at(5_000)));
+        assert!(told.update(reading.view.clone(), reading.at).is_none());
+        // The next pass has read the reports.
+        view.position_us = 35_300_000;
+        assert!(reading.take(view.clone(), at(5_300)));
+        assert!(told.update(reading.view.clone(), reading.at).is_none());
+        // Playback that stands still while the loop runs is still told.
+        reading.take(view.clone(), at(6_800));
+        reading.take(view.clone(), at(8_300));
+        assert!(told.update(reading.view.clone(), reading.at).is_some());
+    }
+
+    #[test]
+    fn a_station_and_a_book_at_speed_are_no_seeks() {
+        let station = reborn_core::Track {
+            id: -1,
+            title: "ALPHA".into(),
+            online: true,
+            ..Default::default()
+        };
+        let mut model = AppModel::default();
+        model.replace_queue(vec![station], 0).unwrap();
+        model.playback = PlaybackState::Playing;
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        let mut told = Told::registered(View::model(&model), start);
+        // Stalled for a minute, and playing on from somewhere else.
+        assert!(told.update(View::model(&model), at(60)).is_none());
+        model.position_ms = 600_000;
+        assert!(told.update(View::model(&model), at(61)).is_none());
+
+        // A book at 1.5x: 30 s of playing are 45 s of the book.
+        let mut view = View::model(&AppModel::default());
+        view.status = "Playing".into();
+        view.length_us = 600_000_000;
+        view.paced = true;
+        let mut told = Told::registered(view.clone(), start);
+        view.position_us = 9_000_000;
+        assert!(told.update(view.clone(), at(6)).is_none(), "drift waits");
+        view.position_us = 33_000_000;
+        let seeked = told.update(view.clone(), at(22)).and_then(|u| u.seeked);
+        assert_eq!(seeked, Some(33_000_000), "until it is far off");
+        view.position_us = 40_000_000;
+        view.status = "Paused".into();
+        let seeked = told.update(view.clone(), at(26)).and_then(|u| u.seeked);
+        assert_eq!(seeked, Some(40_000_000), "a pause puts it right");
+        // Paused, nothing drifts: a short jump back is a seek.
+        view.position_us = 32_000_000;
+        let seeked = told.update(view.clone(), at(30)).and_then(|u| u.seeked);
+        assert_eq!(seeked, Some(32_000_000));
+        // Nor does a jump back wait while it plays.
+        view.status = "Playing".into();
+        told.update(view.clone(), at(31));
+        view.position_us = 26_000_000;
+        let seeked = told.update(view, at(32)).and_then(|u| u.seeked);
+        assert_eq!(seeked, Some(26_000_000));
     }
 
     #[test]
@@ -561,6 +832,25 @@ mod tests {
                 true
             }),
         );
+        let (signal_tx, signals) = sync_channel::<(String, Vec<String>)>(64);
+        let mut rule = MatchRule::new();
+        rule.msg_type = Some(dbus::MessageType::Signal);
+        rule.path = Some(PLAYER.into());
+        service.add_match_no_cb(&rule.match_str()).unwrap();
+        service.start_receive(
+            rule,
+            Box::new(move |msg, _| {
+                let member = msg.member().map(|s| s.to_string()).unwrap_or_default();
+                let names = if member == "PropertiesChanged" {
+                    let (_, changed) = msg.read2::<String, PropMap>().unwrap();
+                    changed.into_keys().collect()
+                } else {
+                    Vec::new()
+                };
+                let _ = signal_tx.try_send((member, names));
+                true
+            }),
+        );
         let (requests, commands) = sync_channel::<(String, String)>(16);
         let (results, answers) = sync_channel::<Result<String, String>>(16);
         let end = Arc::new(AtomicBool::new(false));
@@ -638,6 +928,37 @@ mod tests {
                 .unwrap()
                 .unwrap(),
             "Paused"
+        );
+        // A pause sends the status alone; a jump in the position is a seek.
+        model
+            .replace_queue(
+                vec![reborn_core::Track {
+                    id: 1,
+                    duration_ms: 200_000,
+                    online: true,
+                    ..Default::default()
+                }],
+                0,
+            )
+            .unwrap();
+        model.playback = PlaybackState::Playing;
+        player.publish(&model);
+        let quiet = Duration::from_millis(500);
+        while signals.recv_timeout(quiet).is_ok() {}
+        model.playback = PlaybackState::Paused;
+        player.publish(&model);
+        assert_eq!(
+            signals.recv_timeout(Duration::from_secs(3)).unwrap(),
+            (
+                "PropertiesChanged".to_owned(),
+                vec!["PlaybackStatus".to_owned()]
+            )
+        );
+        model.position_ms = 60_000;
+        player.publish(&model);
+        assert_eq!(
+            signals.recv_timeout(Duration::from_secs(3)).unwrap().0,
+            "Seeked"
         );
         let unauthorized = connect(&address).unwrap();
         let denied: Result<(), _> = unauthorized
