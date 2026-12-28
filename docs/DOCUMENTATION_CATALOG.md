@@ -1,23 +1,14 @@
-# Y2Reborn complete document catalog
+# Y2Reborn document catalog
 
-Updated 2026-10-04. Every project-owned Markdown page in this repository
-is listed once; vendored upstream package documentation is excluded.
-Start with the current-state page; a historical
-report records its own build/session, not the presently installed image.
-Raw hardware and build evidence is preserved unchanged. The catalogs
-document links, rather than relocating or deleting proof. See the
-[shared knowledge rules](https://github.com/SchulzCode/Y2Linux/blob/main/docs/KNOWLEDGE_BASE.md)
-and the other repository's catalog for product-wide context.
-
-Indexed pages: **66**. Explicit historical/contract scope notices:
-**40**.
+Start with [the maintainer handoff](../STATUS.md) and [contribution rules](../CONTRIBUTING.md).
+The [archive guide](archive/README.md) explains historical scope. Run the joint documentation check to verify catalog coverage.
 
 ## Entry
 
 | Page | Scope |
 | --- | --- |
 | [Reborn](../readme.md) | Current entry / index |
-| [Current Reborn state on the Y2](CURRENT_REBORN_STATE.md) | Current entry / index |
+| [Current Reborn state on the Y2](CURRENT_REBORN_STATE.md) | Historical notes by build |
 | [Synchronized lyrics](lyrics.md) | Source candidate / owner guide |
 | [Y2Reborn complete document catalog](DOCUMENTATION_CATALOG.md) | Current entry / index |
 | [Reborn documentation](README.md) | Current entry / index |
@@ -34,7 +25,6 @@ Indexed pages: **66**. Explicit historical/contract scope notices:
 | [Reborn FFmpeg 9 audio stack](architecture/reborn-audio-stack-ffmpeg9.md) | Source contract |
 | [Reborn physical input audit](architecture/reborn-input-audit.md) | Historical design / runbook |
 | [Reborn skins](skins.md) | Author guide / source contract |
-| [Contributing](../CONTRIBUTING.md) | Contributor guide: points to Y2Linux's shared rules and feature baseline; the pull request gate (`.github/workflows/pr-gate.yml`) |
 | [Reborn UI reset architecture](architecture/reborn-premium-overhaul.md) | Historical design / runbook |
 
 ## Validation
@@ -129,3 +119,15 @@ Indexed pages: **66**. Explicit historical/contract scope notices:
 | [Platform 1.0 input ownership](architecture/platform-v1-input.md) | Source-bound owner handoff or current master plan; physical scope remains explicit |
 | [Platform 1.0 paired integration](validation/REBORN-PLATFORM-V1-INTEGRATION.md) | Source-bound owner handoff or current master plan; physical scope remains explicit |
 | [Reborn Platform 1.0 library/database performance pass](validation/REBORN-PLATFORM-V1-LIBRARY-DB.md) | Source-bound owner handoff or current master plan; physical scope remains explicit |
+
+## Maintenance and additional guides
+
+| Page | Area |
+| --- | --- |
+| [Reading older player records](archive/README.md) | archive |
+| [Player decisions](decisions/README.md) | decisions |
+| [E01 · Trace a chapter selection](performance/BOOKS.md) | performance |
+| [Button Mapper: plan](ui/REBORN-BUTTON-MAPPER.md) | ui |
+| [Reborn Settings v2: places that say what they hold, and every setting explained](ui/REBORN-SETTINGS-V2-PLAN.md) | ui |
+| [Wheel cadence: how fast a spin is (Y2Linux #64, Y2Reborn #256)](ui/REBORN-WHEEL-CADENCE.md) | ui |
+| [Wi-Fi Share: plan](ui/REBORN-WIFI-SHARE.md) | ui |

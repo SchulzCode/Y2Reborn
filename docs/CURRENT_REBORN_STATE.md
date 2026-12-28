@@ -1,5 +1,7 @@
 # Current Reborn state on the Y2
 
+> **Historical notes by build.** Start with [the maintainer handoff](../STATUS.md) and the [published release](https://github.com/SchulzCode/Y2Linux/releases/latest). Each entry describes its own revision.
+
 ## Settings v2: eight places that say what they hold, every setting explained
 
 - **Tree** ([map](ui/REBORN-SETTINGS-MAP.md), [plan](ui/REBORN-SETTINGS-V2-PLAN.md)): Bluetooth (› Sound Quality =
