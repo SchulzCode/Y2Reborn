@@ -11,8 +11,17 @@ export function make(tag, options = {}, ...children) {
     else if (key in node) node[key] = value;
     else node.setAttribute(key, value);
   }
-  node.append(...children);
+  // Use appendChild with real nodes: Safari extensions that wrap Element.prototype.append often
+  // assume every argument has a string nodeName and throw on plain strings or zero-argument calls.
+  for (const child of children) {
+    if (child != null) node.appendChild(typeof child === 'object' ? child : document.createTextNode(String(child)));
+  }
   return node;
+}
+
+function replace(parent, ...nodes) {
+  parent.textContent = '';
+  for (const node of nodes) parent.appendChild(node);
 }
 
 export function parse(text) {
@@ -40,14 +49,14 @@ function detail(skin) {
     large.alt = `${picture.label} in ${skin.name}`;
     [...thumbs.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
   };
-  skin.pictures.forEach((picture, index) => thumbs.append(make('button', {
+  skin.pictures.forEach((picture, index) => thumbs.appendChild(make('button', {
     type: 'button', 'aria-label': picture.label, title: picture.label, onclick: () => show(index),
   }, make('img', { src: STORE + picture.path, alt: '', width: 480, height: 360 }))));
   show(0);
   const facts = [['Made by', skin.author], ['Version', skin.version], ['Updated', skin.updated], ['Licence', skin.license],
     ['Needs', skin.needs], ['Size', size(skin.size)]].filter(([, value]) => value);
   const box = $('detail');
-  box.replaceChildren(
+  replace(box,
     make('button', { className: 'close', type: 'button', 'aria-label': 'Close', onclick: () => box.close() }, '×'),
     make('div', { className: 'detail-body' },
       make('div', {}, large, thumbs),
@@ -70,7 +79,7 @@ function card(skin, index) {
 
 function draw() {
   const shown = choose(state.skins, state);
-  $('gallery').replaceChildren(...shown.map((skin, index) => card(skin, index)));
+  replace($('gallery'), ...shown.map((skin, index) => card(skin, index)));
   $('count').textContent = shown.length ? `${shown.length} ${shown.length === 1 ? 'skin' : 'skins'}` : 'No skin fits this search.';
 }
 
@@ -80,7 +89,7 @@ function filters() {
     className: 'filter', type: 'button', 'aria-pressed': String(state.tag === tag),
     onclick: () => { state.tag = tag; filters(); draw(); },
   }, label);
-  $('filters').replaceChildren(button('', 'All'), ...tags.map((tag) => button(tag, tag[0].toUpperCase() + tag.slice(1))));
+  replace($('filters'), button('', 'All'), ...tags.map((tag) => button(tag, tag[0].toUpperCase() + tag.slice(1))));
 }
 
 function open() {

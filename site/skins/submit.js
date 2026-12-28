@@ -8,11 +8,15 @@ const FIELDS = ['name', 'author', 'description'];
 let current = null;
 
 function say(kind, title, lines = []) {
-  const list = document.createElement('ul');
-  list.append(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
   const box = $('result');
   box.className = `result ${kind}`;
-  box.replaceChildren(Object.assign(document.createElement('strong'), { textContent: title }), ...(lines.length ? [list] : []));
+  box.textContent = '';
+  box.appendChild(Object.assign(document.createElement('strong'), { textContent: title }));
+  if (lines.length) {
+    const list = document.createElement('ul');
+    for (const line of lines) list.appendChild(Object.assign(document.createElement('li'), { textContent: line }));
+    box.appendChild(list);
+  }
   box.hidden = false;
 }
 
