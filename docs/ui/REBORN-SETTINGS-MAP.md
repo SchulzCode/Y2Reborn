@@ -55,6 +55,7 @@ Settings                     (a line under the places says what the one in focus
 │  └ Sound Quality           Codec Preference · each codec's Quality and Auto Rate the headphones offer
 ├ Wi-Fi                      networks, Other Network…
 ├ Sound                      Equalizer › · Normalize Volume · Balance › · Playback › · Output ›
+│  ├ Balance                 Left (10 to 1 dB) · Center · Crossfeed · Right (1 to 10 dB)
 │  ├ Playback                Gapless Playback · Crossfade ›
 │  └ Output                  Headphone Jack / Bluetooth devices · Speaker · Headphone Level › · DAC Filter ›
 ├ Display & Skin             Brightness card · Screen Off After › · Skin › · Smooth Scrolling

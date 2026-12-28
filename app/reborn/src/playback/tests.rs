@@ -969,6 +969,7 @@ fn stop_send_deadline_covers_a_full_command_queue() {
         epoch: Arc::new(AtomicU64::new(0)),
         volume: Arc::new(AtomicU8::new(100)),
         balance: Arc::new(AtomicI8::new(0)),
+        crossfeed: Arc::new(AtomicBool::new(false)),
         hold: Arc::new(AtomicBool::new(false)),
         click: Arc::new(AtomicBool::new(false)),
         click_spec: Arc::new(Mutex::new(None)),
@@ -1008,6 +1009,7 @@ fn stop_with_unavailable_worker_fails_without_blocking() {
         epoch: Arc::new(AtomicU64::new(0)),
         volume: Arc::new(AtomicU8::new(100)),
         balance: Arc::new(AtomicI8::new(0)),
+        crossfeed: Arc::new(AtomicBool::new(false)),
         hold: Arc::new(AtomicBool::new(false)),
         click: Arc::new(AtomicBool::new(false)),
         click_spec: Arc::new(Mutex::new(None)),
@@ -1691,6 +1693,67 @@ fn gapless_queue_is_contiguous_when_crossfade_is_off() {
     assert!(previous_step > 0);
     assert!((boundary_step - previous_step).abs() <= 2);
     p.shutdown(22).unwrap();
+}
+#[test]
+fn crossfeed_is_heard_while_on_and_starts_anew_with_each_stream() {
+    let samples = Arc::new(Mutex::new(Vec::new()));
+    let captured = samples.clone();
+    let root = std::env::temp_dir().join(format!("reborn-crossfeed-{}", std::process::id()));
+    let log = Observer::new(&root).unwrap();
+    let mut p = Playback::with_sink(
+        log,
+        root,
+        Box::new(move |requested, _, _| {
+            Ok(Box::new(Sink {
+                frames: Arc::default(),
+                fail: false,
+                rate: requested.rate,
+                samples: Some(captured.clone()),
+            }))
+        }),
+    )
+    .unwrap();
+    let mut play = |generation, crossfeed| {
+        p.set_crossfeed(crossfeed);
+        p.load(
+            gapless_track("precision-24-44100.flac", 1),
+            vec![],
+            0,
+            spec(AudioOutput::Wired, 44100),
+            generation,
+            DspConfig::with_volume(100),
+            generation,
+        )
+        .unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        loop {
+            match p.events.recv_timeout(Duration::from_millis(100)) {
+                Ok(PlaybackEvent::Core(Event::TrackEnded { .. })) => break,
+                Ok(PlaybackEvent::Core(Event::PlaybackError { message, .. })) => {
+                    panic!("{message}")
+                }
+                _ => assert!(Instant::now() < until, "stream did not finish"),
+            }
+        }
+        std::mem::take(&mut *samples.lock().unwrap())
+    };
+    let plain = play(1, false);
+    // The fixture repeats 26 values; its right channel is five of them ahead of the left.
+    let mut song: Vec<u8> = (0..plain.len())
+        .flat_map(|i| [plain[i], plain[(i + 5) % 26]])
+        .flat_map(i32::to_le_bytes)
+        .collect();
+    crate::crossfeed::Crossfeed::default().process(&mut song, PcmFormat::S32LE, 44_100);
+    let crossed: Vec<i32> = song
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .step_by(2)
+        .map(|left| i32::from_le_bytes(*left))
+        .collect();
+    assert_eq!(play(2, true), crossed);
+    assert_eq!(play(3, true), crossed);
+    p.shutdown(4).unwrap();
 }
 /// A queue edit while a song plays (Beta 8.33): the song after it
 /// changes without the song starting over.

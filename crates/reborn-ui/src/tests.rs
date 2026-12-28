@@ -7477,10 +7477,10 @@ fn balance_opens_on_the_current_side_and_sets_it() {
     assert_eq!(select_key(&mut ui, &mut m, "balance"), Effect::None);
     assert_eq!(m.screen, Screen::Balance);
     let rows = ui.rows(&m, &m.library.tracks);
-    assert_eq!(rows.len(), 21);
+    assert_eq!(rows.len(), 22);
     assert_eq!(rows[0].label, "Left +10 dB");
     assert_eq!(rows[m.navigation.focus].label, "Center");
-    assert_eq!(rows[20].label, "Right +10 dB");
+    assert_eq!(rows[21].label, "Right +10 dB");
     assert_eq!(
         select_key(&mut ui, &mut m, "balance_set:-1"),
         Effect::SetBalance(-1)
@@ -7492,6 +7492,34 @@ fn balance_opens_on_the_current_side_and_sets_it() {
         rows.iter().find(|r| r.key == "balance").unwrap().secondary,
         "Left +1 dB"
     );
+}
+
+/// Crossfeed is one of Balance's choices: below Center, and checked instead of a side.
+#[test]
+fn crossfeed_is_chosen_on_the_balance_page_instead_of_a_side() {
+    let mut ui = radios();
+    let mut m = app(Screen::Balance);
+    let rows = ui.rows(&m, &[]);
+    let center = rows.iter().position(|r| r.label == "Center").unwrap();
+    assert_eq!(rows[center + 1].label, "Crossfeed");
+    assert_eq!(
+        select_key(&mut ui, &mut m, "crossfeed"),
+        Effect::SetCrossfeed
+    );
+    m.settings.crossfeed = true;
+    let rows = ui.rows(&m, &[]);
+    let checked = rows.iter().filter(|r| r.kind == RowKind::Check(true));
+    assert_eq!(checked.map(|r| &r.label).collect::<Vec<_>>(), ["Crossfeed"]);
+    // Sound names it, its Balance row held offers Center again, and pressed opens on it.
+    m.screen = Screen::SettingsAudio;
+    let rows = ui.rows(&m, &[]);
+    m.navigation.focus = rows.iter().position(|r| r.key == "balance").unwrap();
+    assert_eq!(rows[m.navigation.focus].secondary, "Crossfeed");
+    ui.model_action(&mut m, Action::ContextMenu);
+    assert_eq!(ui.restorable(&m), Some(Effect::SetBalance(0)));
+    ui.model_action(&mut m, Action::Back);
+    assert_eq!(select_key(&mut ui, &mut m, "balance"), Effect::None);
+    assert_eq!(m.navigation.focus, center + 1);
 }
 
 #[test]
@@ -9840,7 +9868,7 @@ fn music_scrolls_its_lists_into_view() {
     );
 }
 
-/// #74: a long settings list (Balance, 21 rows) scrolls on the screen as the Skin list does: six
+/// #74: a long settings list (Balance, 22 rows) scrolls on the screen as the Skin list does: six
 /// rows down to the bottom edge, the last reached by the wheel.
 #[test]
 fn a_long_settings_list_scrolls_on_the_screen() {
