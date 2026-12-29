@@ -564,7 +564,7 @@ impl Scene<'_> {
                 Some(s) => {
                     let count = s.rows.len();
                     let focus = s.focus.min(count.saturating_sub(1));
-                    let start = focus.saturating_add(1).saturating_sub(rows);
+                    let start = components::sheet_first(self.m, focus, rows, count);
                     (
                         s.rows.iter().skip(start).take(rows).cloned().collect(),
                         count,

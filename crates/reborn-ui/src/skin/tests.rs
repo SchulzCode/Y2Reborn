@@ -727,6 +727,7 @@ fn the_picker_lists_skins_and_selecting_one_asks_for_it() {
         Effect::ScanThemes
     ));
     assert_eq!(m.screen, Screen::Theme);
+    ui.normalize(&mut m, &tracks); // as before each frame
     let rows: Vec<Item> = ui.rows(&m, &tracks);
     assert_eq!(rows[0].key, "theme_set:");
     assert_eq!(rows[0].kind, crate::RowKind::Check(true));

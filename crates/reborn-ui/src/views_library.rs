@@ -733,13 +733,13 @@ fn artist_page(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interact
         interactive,
     );
     components::section_label(c, 28., 172., "Albums");
-    // Three covers at a time, the focused one lifted.
+    // Three covers at a time, the focused one lifted and in the middle.
     let albums = all.len().saturating_sub(ARTIST_HEAD);
     if albums == 0 {
         return;
     }
     let album_focus = focus.saturating_sub(ARTIST_HEAD);
-    let first = album_focus.saturating_sub(2);
+    let first = components::list_middle(album_focus, 3, albums);
     for slot in 0..3usize.min(albums - first) {
         let index = first + slot;
         let Some(row) = all.get(ARTIST_HEAD + index) else {

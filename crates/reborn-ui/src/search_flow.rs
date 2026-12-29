@@ -140,8 +140,9 @@ impl Ui {
         Some(levels)
     }
 
-    /// A settings page's first row shown: kept until the focus reaches an
-    /// edge, as every list (8.37).
+    /// A settings page's first row shown: the focus in the middle of a page
+    /// just opened, then kept until the focus reaches an edge, as every list
+    /// (8.37). Back finds the page as it was left.
     pub(crate) fn group_window(
         &self,
         m: &AppModel,
@@ -149,18 +150,17 @@ impl Ui {
         visible: usize,
         count: usize,
     ) -> usize {
-        let mut last = self.group_scroll.borrow_mut();
-        let here = (m.screen, m.navigation.filter.as_str());
-        let prev = last
-            .as_ref()
-            .filter(|(s, f, _)| (*s, f.as_str()) == here)
-            .map_or(0, |(_, _, first)| *first);
-        let first = prev
+        let mut pages = self.group_scroll.borrow_mut();
+        let here = (m.screen, m.navigation.filter.clone());
+        let first = pages.entry(here).or_default();
+        if self.opening.get() {
+            *first = components::list_middle(focus, visible, count);
+        }
+        *first = (*first)
             .min(focus)
             .max((focus + 1).saturating_sub(visible))
             .min(count.saturating_sub(visible));
-        *last = Some((m.screen, m.navigation.filter.clone(), first));
-        first
+        *first
     }
 
     /// The buttons in such a page's header (Play, Shuffle, Continue…): its

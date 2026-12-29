@@ -517,7 +517,7 @@ fn skinned_overlays(
                 if *dialog {
                     components::dialog(c, title, body, &rows, *focus, *danger);
                 } else {
-                    components::action_sheet(c, title, body, &rows, *focus);
+                    components::action_sheet(c, m, title, body, &rows, *focus);
                 }
                 skin::remap(c, at, &skin.palette, ui.cover_accent());
             }
@@ -668,11 +668,11 @@ fn modal(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track]) {
         Some(Modal::ContextMenu) => {
             let (song, subtitle) = context_song(ui, m, tracks);
             let title = song.unwrap_or(title);
-            components::action_sheet(c, &title, &subtitle, &sheet, focus);
+            components::action_sheet(c, m, &title, &subtitle, &sheet, focus);
         }
         // Their own overlays (`views_quick`), drawn with the other overlays.
         Some(Modal::QuickMenu | Modal::BookSpeed) => {}
-        _ => components::action_sheet(c, &title, &body, &sheet, focus),
+        _ => components::action_sheet(c, m, &title, &body, &sheet, focus),
     }
 }
 

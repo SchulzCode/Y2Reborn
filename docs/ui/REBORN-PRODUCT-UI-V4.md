@@ -81,7 +81,7 @@ One component per idea; screen code must not draw its own variant.
 | Rows | Title plus at most one secondary line of facts a listener uses (artist, album count, country · genre). No codec, bitrate, rank, free space or internal state in lists. |
 | Words | American English, Title Case for titles and labels, sentence case for secondary lines. |
 | Menus (8.36) | Menus hold actions on the item; preferences live in Customize. Every song and collection menu lists its shared actions in one order: Play, Shuffle · Play Next, Add to Queue · what this place changes (Move, Remove from …) · Add to Favorites, Add to Playlist… · Go to Album, Go to Artist · Select Songs…. A row that would not change anything is left out. No new row without removing one (test `every_menu_lists_its_shared_actions_in_one_order`). |
-| Scrolling (8.37) | Headers stay; only lists scroll. The focus moves through the rows in view; the list moves one row when the focus reaches an edge, with the list glide. Album, playlist and audiobook headers, Display's brightness card and the search field stay put while the list under them scrolls (`components::header_list_*`, `views_search::search_first`, `Ui::group_window`). |
+| Scrolling (8.37) | Headers stay; only lists scroll. The focus moves through the rows in view; the list moves one row when the focus reaches an edge, with the list glide. A list opens with its selected row in the middle, a picker on its current choice and Chapters on the one playing (`Ui::place_opened`); an artist's row of covers keeps the album in focus in the middle. Album, playlist and audiobook headers, Display's brightness card and the search field stay put while the list under them scrolls (`components::header_list_*`, `views_search::search_first`, `Ui::group_window`). |
 | Values | A row's value uses the room its label leaves and ends in "…" (sheets, and skins' right-aligned `{detail}` up to the end of `{label}`). |
 
 ## Screen changes
@@ -387,8 +387,8 @@ session saved ≈820 bytes per queued song on every song change.
   `a_new_upcoming_list_changes_the_next_song_without_a_restart`).
 * **Session schema 3:** library songs stored as `{"ref":[source, path, id]}` (≈¼ size), filled
   from the library when it loads (`rehydrate_queue`); stations whole; older sessions read.
-* **Up Next screen** (`up_next`, `views_queue`): opens on the song playing; HISTORY above
-  (a scroll up, played songs dim), QUEUE, NEXT FROM <source>, headings with counts that are
+* **Up Next screen** (`up_next`, `views_queue`): opens on the song playing, in the middle;
+  HISTORY above (played songs dim), QUEUE, NEXT FROM <source>, headings with counts that are
   not stops. Select plays (a history song plays now, before what was playing). Hold Select:
   Play Next, Move, Remove from Queue, Select Songs…, Add to Playlist…, Go to Album, Clear
   Queue / Clear Upcoming. **Move**: the row lifts (accent outline, title "Moving"), each wheel

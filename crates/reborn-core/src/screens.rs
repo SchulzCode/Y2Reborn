@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 /// Every user-facing route. The tree is documented in
 /// `docs/ui/REBORN-PRODUCT-NAVIGATION-V2.md`; Diagnostics is the only
 /// technical subtree and is reached through Settings → System.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Screen {
     #[default]
