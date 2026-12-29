@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "frike-downhill",
+  "name": "Downhill",
+  "version": "1.1",
+  "api": 2,
+  "role": "app",
+  "exec": "frike-downhill",
+  "description": "Carve through the gates, dodge trees and jump over logs on five ski runs. Game by A.Smalko.",
+  "permissions": []
+}
