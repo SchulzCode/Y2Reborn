@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "tunegrab-player",
+  "name": "TuneGrab Player",
+  "version": "1",
+  "api": 2,
+  "role": "app",
+  "exec": "tunegrab-player",
+  "description": "Plays the music on your player: artists, albums, a wall of covers to turn through, and the look of any skin.",
+  "permissions": ["sound", "files"]
+}

@@ -1,0 +1,40 @@
+wait 1500
+shot 1-start
+wheel 1
+select
+wait 500
+wheel 2
+wait 1200
+shot 2-covers
+select
+wait 600
+shot 3-album
+back
+wait 500
+back
+wait 500
+wheel -1
+select
+wait 500
+wheel 2
+select
+wait 600
+shot 4-albums
+back
+wait 500
+back
+wait 500
+wheel 3
+select
+wait 500
+select
+wait 800
+wheel 1
+select
+wait 1800
+back
+wait 500
+back
+wait 500
+shot 5-light
+end
