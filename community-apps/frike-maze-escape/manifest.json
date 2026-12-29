@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "frike-maze-escape",
+  "name": "Maze Escape",
+  "version": "1.1",
+  "api": 2,
+  "role": "app",
+  "exec": "frike-maze-escape",
+  "description": "Choose a path at each fork, collect the key and escape through the portal. Game by A.Smalko.",
+  "permissions": []
+}
