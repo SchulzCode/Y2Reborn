@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkSkin, contrast, findSkin, formAddress, skinId, validName } from '../../../site/skins/checks.js';
-import { choose, parse } from '../../../site/skins/gallery.js';
+import { choose, make, parse } from '../../../site/skins/gallery.js';
 import { crc32, readZip, writeZip } from '../../../site/skins/zip.js';
 
 const bytes = (text) => new TextEncoder().encode(text);
@@ -68,4 +68,47 @@ test('the GitHub form is filled in', () => {
   assert.equal(url.searchParams.get('title'), 'Skin: A&B');
   assert.equal(url.searchParams.get('origin'), 'me\nand #1');
   assert.equal(Math.round(contrast('#000000', '#ffffff')), 21);
+});
+
+test('make appends only DOM nodes via appendChild', () => {
+  const previous = globalThis.document;
+  const makeNode = (tag) => ({
+    nodeName: tag.toUpperCase(),
+    className: '',
+    type: '',
+    attrs: {},
+    listeners: {},
+    children: [],
+    setAttribute(key, value) { this.attrs[key] = value; },
+    addEventListener(type, fn) { this.listeners[type] = fn; },
+    append() { throw new TypeError("Element.append must not be called"); },
+    appendChild(child) {
+      // Mirrors Safari extensions that inspect child.nodeName.toLowerCase() on DOM insertion.
+      assert.equal(typeof child.nodeName.toLowerCase(), 'string');
+      this.children.push(child);
+      return child;
+    },
+  });
+  globalThis.document = {
+    createElement: makeNode,
+    createTextNode: (text) => ({ nodeName: '#text', textContent: text }),
+  };
+  try {
+    let clicked = false;
+    const img = make('img', { width: 480 });
+    assert.deepEqual(img.children, []);
+    const btn = make('button', {
+      className: 'filter', type: 'button', 'aria-pressed': 'true', onclick: () => { clicked = true; },
+    }, img, 'All');
+    assert.equal(btn.className, 'filter');
+    assert.equal(btn.type, 'button');
+    assert.equal(btn.attrs['aria-pressed'], 'true');
+    btn.listeners.click();
+    assert.equal(clicked, true);
+    assert.deepEqual(btn.children.map((c) => c.nodeName), ['IMG', '#text']);
+    assert.equal(btn.children[1].textContent, 'All');
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
 });
