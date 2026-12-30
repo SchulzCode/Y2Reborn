@@ -1,0 +1,15 @@
+wait 250
+shot 01-home
+wheel 2
+select
+wait 150
+shot 02-queue
+select
+wheel 1
+select
+wait 150
+shot 03-guide
+select
+wait 150
+shot 04-plex
+end

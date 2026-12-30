@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "reelay-queue",
+  "name": "Reelay",
+  "version": "1.0.1",
+  "api": 2,
+  "role": "app",
+  "exec": "reelay",
+  "description": "Browse Plex and Jellyfin libraries and build one watchlist of movies and episodes. Review and reorder your queue offline.",
+  "permissions": ["network"]
+}
