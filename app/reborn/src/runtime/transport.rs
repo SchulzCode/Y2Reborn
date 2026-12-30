@@ -522,7 +522,7 @@ impl Runtime {
         if lost.gave_up(now) {
             self.lost_peer = None;
             self.ui
-                .flash("Bluetooth headphones didn't come back. Press Play to use the player.");
+                .flash("Headphones didn't reconnect. Press Play to use the player's audio output.");
             self.log.emit(
                 Level::Info,
                 "audio",

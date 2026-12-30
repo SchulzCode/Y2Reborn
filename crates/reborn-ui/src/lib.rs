@@ -377,7 +377,7 @@ pub const SHARE: &str = "share";
 /// The filter of `Screen::SettingsDisplay` that is the Battery Saver picker.
 pub const BATTERY_SAVER: &str = "battery_saver";
 
-/// Settings → Library → Wi-Fi Share as the player knows it: empty while it is not running.
+/// Settings → Music & Storage → Wi-Fi Share as the player knows it: empty while it is not running.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ShareView {
     /// What a browser opens (`http://192.168.1.23`), and the code it asks for.
@@ -565,7 +565,7 @@ pub struct Ui {
     pub(crate) more_about: Option<String>,
     /// Customize > Buttons: the draft, the trial after Save, a refused save's reason.
     buttons: buttons_page::ButtonsUi,
-    /// The file the question "Delete This File?" is about.
+    /// The file the question "Delete this file?" is about.
     pub(crate) delete_target: Option<std::path::PathBuf>,
     /// The rows of a page of Audiobooks, Podcasts or Videos, kept until the library, a book's progress, the chapters known or the
     /// playing book change (Y2Reborn #27: rebuilt several times a frame they made the list crawl).
@@ -812,6 +812,9 @@ fn route(key: &str) -> Option<Screen> {
     })
 }
 
+/// Shared by the check before download and the install error.
+pub const UPDATE_CHARGE_HINT: &str = "Connect a charger or charge to at least 50%";
+
 /// The platform installs with the charger connected or at least half a
 /// battery (`update.battery_gate`); asked before the download, not after it.
 pub(crate) fn update_charge_ok(m: &AppModel) -> bool {
@@ -889,9 +892,9 @@ fn confirm_label(action: ConfirmAction) -> &'static str {
         ConfirmAction::Platform(PlatformTask::UpdateApply) => "Restart and Install",
         ConfirmAction::Platform(PlatformTask::UpdateCancel) => "Cancel Update",
         ConfirmAction::Platform(PlatformTask::UpdateRollback) => "Restore",
-        ConfirmAction::Platform(PlatformTask::InternalStorageSetup) => "Set Up Now",
-        ConfirmAction::Platform(PlatformTask::SdRepair) => "Repair",
-        ConfirmAction::Platform(PlatformTask::ReportNewId) => "New ID",
+        ConfirmAction::Platform(PlatformTask::InternalStorageSetup) => "Erase and Set Up",
+        ConfirmAction::Platform(PlatformTask::SdRepair) => "Repair Card",
+        ConfirmAction::Platform(PlatformTask::ReportNewId) => "Create ID",
         ConfirmAction::ReportsQuestion => "Send Reports",
         ConfirmAction::LoudVolume => "Raise Volume",
         ConfirmAction::KeepButtons => "Keep",
@@ -902,90 +905,107 @@ fn confirm_label(action: ConfirmAction) -> &'static str {
 fn confirm_copy(action: ConfirmAction) -> (&'static str, &'static str) {
     match action {
         ConfirmAction::DeleteFile => (
-            "Delete This File?",
-            "is deleted from the player's storage. This can't be undone.",
+            "Delete this file?",
+            "will be permanently deleted from this player.",
         ),
         ConfirmAction::DeletePlaylist => (
-            "Delete This Playlist?",
-            "The playlist file is deleted from the player. Your songs stay.",
+            "Delete this playlist?",
+            "This deletes the playlist file. Your songs stay on the player.",
         ),
         ConfirmAction::ClearPlaylist => (
-            "Clear This Playlist?",
-            "Every song is taken out of it. The playlist stays, and so do your songs.",
+            "Clear this playlist?",
+            "This removes all songs from the playlist. You keep the empty playlist and your \
+                 music files.",
         ),
         ConfirmAction::ClearQueue => (
-            "Clear Upcoming Songs?",
-            "The current song keeps playing. Songs after it are removed from the queue.",
+            "Clear upcoming songs?",
+            "The current song will keep playing. This removes everything after it from the queue.",
         ),
         ConfirmAction::RebuildLibrary => (
-            "Rebuild Music Library?",
-            "Every music file is read again. Your music is not changed, and the library stays usable while this runs.",
+            "Rebuild the music library?",
+            "The player will scan all your music again. You can keep browsing during the \
+                 scan. Your files won't change.",
         ),
         ConfirmAction::ForgetBluetooth => (
-            "Forget This Device?",
-            "You'll need to pair it again to use it.",
+            "Forget this device?",
+            "You'll need to pair this device again to reconnect.",
         ),
         ConfirmAction::ForgetWifi => (
-            "Forget This Network?",
-            "Its saved password is removed from the player.",
+            "Forget this network?",
+            "This removes the saved Wi-Fi password from the player.",
         ),
         ConfirmAction::ForgetAllWifi => (
-            "Forget All Wi-Fi Networks?",
-            "Every saved network and password is removed.",
+            "Forget all Wi-Fi networks?",
+            "This removes all saved networks and their passwords.",
         ),
         ConfirmAction::ForgetAllBluetooth => (
-            "Remove All Bluetooth Pairings?",
-            "Every paired headphone and speaker must be paired again.",
+            "Forget all Bluetooth devices?",
+            "You'll need to pair each device again.",
         ),
         ConfirmAction::ResetSettings => (
-            "Reset Reborn Settings?",
-            "Playback, audio and display settings return to their defaults. Music, queue and pairings stay.",
+            "Reset Reborn settings?",
+            "This restores playback, sound and display defaults. Your music, queue and paired \
+                 devices stay.",
         ),
         ConfirmAction::ClearCache => (
-            "Clear Cache?",
-            "Saved artwork copies are removed and recreated when needed. Music is not affected.",
+            "Clear cached artwork?",
+            "This removes saved copies of covers. They'll reload as you browse. Your music \
+                 won't change.",
         ),
-        ConfirmAction::PowerOff => ("Power Off?", "Your queue and position are saved."),
-        ConfirmAction::Reboot => ("Restart?", "Your queue and position are saved."),
+        ConfirmAction::PowerOff => (
+            "Turn off the player?",
+            "The player will save your queue and \
+             playback position.",
+        ),
+        ConfirmAction::Reboot => (
+            "Restart the player?",
+            "The player will save your queue and \
+             playback position.",
+        ),
         ConfirmAction::Platform(PlatformTask::UpdateApply) => (
-            "Restart and Install?",
-            "The player restarts, installs the update and starts the new version by itself. It takes about a minute. Use the charger or at least half a battery.",
+            "Restart and install the update?",
+            "Connect a charger or charge to at least 50%. The player will restart and install \
+                 the update automatically.",
         ),
-        ConfirmAction::Platform(PlatformTask::UpdateCancel) => (
-            "Cancel This Update?",
-            "The installed software stays as it is.",
-        ),
+        ConfirmAction::Platform(PlatformTask::UpdateCancel) => {
+            ("Cancel this update?", "You'll keep the current version.")
+        }
         ConfirmAction::Platform(PlatformTask::UpdateRollback) => (
-            "Restore Previous System?",
-            "The player restarts into the system that was installed before the last update.",
+            "Restore the previous version?",
+            "The player will restart with the version you used before the last update.",
         ),
         ConfirmAction::Platform(PlatformTask::InternalStorageSetup) => (
-            "Set Up Internal Storage?",
-            "You get 5.4 GB for music. The old Innioasis storage and every file on it are erased: copy them to a computer first (the Old Storage drive). The player restarts afterwards.",
+            "Erase internal storage?",
+            "All files on Old Storage will be erased. Copy them to a computer first. The \
+                 player will restart with 5.4 GB for music.",
         ),
         ConfirmAction::Platform(PlatformTask::SdRepair) => (
-            "Repair SD Card?",
-            "Fixes the card so music can be added again. Damaged files may be shortened or removed; the rest stays. Keep the player charging or above 30 %.",
+            "Repair the SD card?",
+            "Repair may shorten or remove damaged files. Other files stay on the card. Keep \
+                 the player charging or above 30% during repair.",
         ),
         ConfirmAction::Platform(PlatformTask::ReportNewId) => (
-            "Make a New Install ID?",
-            "Reports from now on can't be linked to the ones this player sent before.",
+            "Create a new install ID?",
+            "Future reports won't be linked to earlier reports through this ID.",
         ),
         ConfirmAction::ReportsQuestion => (
-            "Help Improve Y2Linux?",
-            "If something goes wrong, the player can send a report over Wi-Fi: logs and technical details, never your music, names or accounts. Change it in About & Updates.",
+            "Send error reports?",
+            "Send logs over Wi-Fi if an error occurs. Music, names and accounts are excluded. \
+                 Change this in Settings › System › Error Reports.",
         ),
         ConfirmAction::KeepButtons => (
-            "Keep These Buttons?",
-            "Choose Keep with the new buttons. Otherwise the old ones come back in 15 seconds.",
+            "Keep this button layout?",
+            "Use the new controls to choose Keep within 15 seconds. Otherwise, the previous \
+                 layout will return.",
         ),
         ConfirmAction::LoudVolume => (
-            "Raise the Volume?",
-            "Listening at high volume for a long time can damage your hearing. This is asked again after 20 hours of loud listening.",
+            "Raise the volume?",
+            "Listening at high volume for long periods can damage your hearing. This warning \
+                 returns after 20 hours of loud listening.",
         ),
         ConfirmAction::Platform(_) => (
-            "Run This Check?",
-            "It uses a private scratch area. Your music is not touched.",
+            "Run this check?",
+            "The check uses separate temporary storage. It won't change your music.",
         ),
     }
 }

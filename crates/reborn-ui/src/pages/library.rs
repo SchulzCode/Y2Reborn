@@ -25,7 +25,7 @@ pub(super) fn page(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
     if !m.library.unread.is_empty() {
         let n = m.library.unread.len();
         let files = crate::components::count(n, "file", "files");
-        unread.push(row("Files Not Read", "unread_files", files).with_kind(RowKind::Chevron));
+        unread.push(row("Unreadable Files", "unread_files", files).with_kind(RowKind::Chevron));
     }
     let mut rows = vec![
         disabled(
@@ -33,7 +33,7 @@ pub(super) fn page(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
             !m.library.scanning,
         ),
         row("Storage", "storage", storage).with_kind(RowKind::Chevron),
-        row("Wi-Fi Share", "wifi_share", "Copy music from a phone").with_kind(RowKind::Chevron),
+        row("Wi-Fi Share", "wifi_share", "Copy music over Wi-Fi").with_kind(RowKind::Chevron),
         row("Last.fm", "lastfm", lastfm_summary(ui, m)).with_kind(RowKind::Chevron),
     ];
     // Only while there are any: right under the scan that left them out.
@@ -53,8 +53,8 @@ fn share(ui: &Ui) -> Page {
     );
     if !online {
         return Page::hero(
-            "Wi-Fi Share Needs Wi-Fi",
-            "Connect the player to the same network as your phone or computer.",
+            "Connect to Wi-Fi",
+            "Connect both devices to the same Wi-Fi network.",
         )
         .with_rows(vec![row("Connect to Wi-Fi", "radio_wifi", "")]);
     }

@@ -588,7 +588,7 @@ impl Ui {
                     Purpose::WifiPassword { ssid, hidden } => {
                         // WPA passphrases keep their spaces. A hidden network may be open.
                         if k.text.len() < 8 && !(hidden && k.text.is_empty()) {
-                            self.flash("Wi-Fi passwords have at least 8 characters");
+                            self.flash("Enter at least 8 characters");
                             return Effect::None;
                         }
                         let password = std::mem::take(&mut k.text);

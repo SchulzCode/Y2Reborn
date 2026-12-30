@@ -104,7 +104,7 @@ pub(crate) fn page(ui: &Ui, m: &AppModel) -> Page {
     }));
     rows.extend(offered(m).map(|app| {
         let from = app.from.as_deref().unwrap_or_default();
-        let note = format!("On {} · Select to install it", app.storage);
+        let note = format!("On {} · Press Select to install", app.storage);
         row(&app.name, &format!("{OFFERED}{from}"), note)
     }));
     let updates = updates(ui, m);
@@ -292,7 +292,7 @@ pub(crate) fn screen(c: &mut Canvas, ui: &Ui, m: &AppModel, interactive: bool) {
 fn about_line(c: &mut Canvas, ui: &Ui, row: &Item) {
     let more = " · Hold Select for more";
     let line = if ui.app_moving.is_some() {
-        "Turn the wheel to move it. Select puts it here, Back leaves it.".to_owned()
+        "Turn the wheel to move. Press Select to place or Back to cancel.".to_owned()
     } else if id_of(&row.key).is_some() {
         let room = WIDTH - 40. - text::width(Face::R11, more);
         let about = text::fit(Face::R11, &row.secondary, room);

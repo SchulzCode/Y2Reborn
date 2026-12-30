@@ -83,9 +83,9 @@ pub(crate) fn page(ui: &Ui, m: &AppModel) -> Page {
             Some(app) if filter.starts_with(REMOVE) => Page::hero(
                 format!("Remove {}?", app.name),
                 if app.permissions.contains(&Permission::Music) {
-                    "What it saved is removed too. The music it added stays, in App Music."
+                    "This also deletes the app's data. Music it added stays in App Music."
                 } else {
-                    "Everything it saved on the player is removed too."
+                    "This also deletes all data the app saved on this player."
                 },
             )
             .with_rows(vec![row("Remove", &format!("app_remove:{}", app.id), "")]),
@@ -135,7 +135,11 @@ fn manage(ui: &Ui, m: &AppModel) -> Page {
     let mut rows = vec![update];
     rows.extend(more.into_iter().map(|(own, _)| {
         let key = format!("{GET}{}", own.id);
-        chevron(&format!("Update {}", own.name), &key, "It asks for more")
+        chevron(
+            &format!("Update {}", own.name),
+            &key,
+            "Requests more access",
+        )
     }));
     let home = apps.apps.iter().any(|app| app.home && app.from.is_none());
     if home || apps.other_home.is_some() {
@@ -149,7 +153,7 @@ fn manage(ui: &Ui, m: &AppModel) -> Page {
     let mut page = Page::rows(rows);
     let words = apps.failed.as_ref().map(|failed| failed.words());
     page.status = Some(words.unwrap_or_else(|| {
-        "To move, update or remove one app, hold Select on it in the drawer.".into()
+        "In the app drawer, hold Select on an app to move, update or remove it.".into()
     }));
     page
 }
@@ -168,17 +172,17 @@ fn start_screen(m: &AppModel) -> Page {
     let apps = apps(m).unwrap_or(&empty);
     let mut reborn = row("Reborn", "app_home:reborn", "");
     if apps.other_home.is_none() {
-        reborn = row("Reborn", "back", "Starts with the player");
+        reborn = row("Reborn", "back", "Opens at startup");
     }
     let mut rows = vec![reborn];
     let homes = apps.apps.iter().filter(|a| a.home && a.from.is_none());
     rows.extend(homes.map(|app| {
         let chosen = apps.other_home.as_ref() == Some(&app.id);
-        let note = if chosen { "Starts with the player" } else { "" };
+        let note = if chosen { "Opens at startup" } else { "" };
         chevron(&app.name, &format!("{INSTALLED}{}", app.id), note)
     }));
     let mut page = Page::rows(rows);
-    page.status = Some("What the player opens when it starts.".into());
+    page.status = Some("Choose what opens when you turn on the player.".into());
     page
 }
 
@@ -233,10 +237,10 @@ fn about(ui: &Ui, app: &App) -> Page {
     let body = description(&app.description, "", &app.version);
     let mut page = Page::hero(&app.name, body).with_rows(rows);
     page.status = Some(match (&app.from, withdrawn) {
-        (_, Some(why)) => format!("Taken back from the store: {why}"),
+        (_, Some(why)) => format!("Removed from the store: {why}"),
         (Some(_), _) => format!("{} It is not from the store.", may(&app.permissions)),
         (None, _) if app.home => {
-            "Replaces Reborn. Hold Back while the player starts to return.".into()
+            "Opens instead of Reborn. Hold Back during startup to return to Reborn.".into()
         }
         (None, _) => format!("{} Hold Back to leave it.", may(&app.permissions)),
     });
@@ -246,9 +250,9 @@ fn about(ui: &Ui, app: &App) -> Page {
 fn full_access(app: &App) -> Page {
     let from = app.from.as_deref().unwrap_or_default();
     Page::hero(
-        format!("Give {} Full Access?", app.name),
-        "It can read, change and delete everything on the player and stop it from working. \
-         Nobody checked it. Go on only if you trust who made it.",
+        format!("Give {} full access?", app.name),
+        "This unreviewed app can read, change or delete any file and stop the player from \
+             working. Install only if you trust the developer.",
     )
     .with_rows(vec![row(
         "Install Anyway",
@@ -268,15 +272,15 @@ fn store(ui: &Ui, m: &AppModel) -> Page {
         return match &store.list {
             _ if !ui.online() => Page::hero(
                 "Connect to Wi-Fi",
-                "Apps are downloaded over Wi-Fi. An app's folder can also be copied into Apps from \
-                 a computer.",
+                "Connect to Wi-Fi to download apps, or copy an app's folder into Apps from a \
+                     computer.",
             )
             .with_rows(vec![chevron("Wi-Fi", "wifi", "")]),
-            StoreList::Failed(why) => Page::hero("No Apps Right Now", why.as_str())
+            StoreList::Failed(why) => Page::hero("Apps unavailable", why.as_str())
                 .with_rows(vec![row("Try Again", "app_store", "")]),
-            StoreList::Ready => Page::hero("No Apps Yet", "Nothing is in the store."),
+            StoreList::Ready => Page::hero("No Apps Yet", "The store has no apps yet."),
             StoreList::None | StoreList::Loading => {
-                Page::hero("Loading the Apps…", "This takes a moment.")
+                Page::hero("Loading apps…", "This takes a moment.")
             }
         };
     }
@@ -304,7 +308,10 @@ fn store(ui: &Ui, m: &AppModel) -> Page {
 /// An app of the store: what it may use stands here before there is anything to press.
 fn offer(ui: &Ui, m: &AppModel, id: &str) -> Page {
     let Some(app) = ui.app_store.app(id) else {
-        return Page::hero("This App Is Gone", "It is no longer in the store.");
+        return Page::hero(
+            "App no longer available",
+            "This app has been removed from the store.",
+        );
     };
     let own = apps(m).and_then(|a| a.installed(id));
     let size = crate::skin_store::size(app.size);
@@ -334,7 +341,7 @@ fn offer(ui: &Ui, m: &AppModel, id: &str) -> Page {
             .collect()
     });
     page.status = Some(if app.too_new {
-        "Needs a newer Y2Linux. Update in Settings › System.".into()
+        "Update Y2Linux in Settings › System › Software Update.".into()
     } else if new.is_empty() {
         may(&app.permissions)
     } else {

@@ -93,7 +93,7 @@ impl Runtime {
                 json!({"busy":format!("{:?}", self.model.platform.busy)}),
             );
             self.ui
-                .flash("The update didn't start. Nothing was changed. Please try again.");
+                .flash("Update didn't start. Nothing changed. Try again.");
             self.dirty.mark_render();
         }
     }
@@ -161,9 +161,8 @@ impl Runtime {
                     reborn_core::platform::SdCard::ReadOnly(_)
                 ) && !matches!(sd_before, reborn_core::platform::SdCard::ReadOnly(_))
                 {
-                    self.ui.flash(
-                        "SD card has errors · Playing only. Repair it in Settings > Storage",
-                    );
+                    self.ui
+                        .flash("SD card read-only · Repair in Music & Storage › Storage");
                 }
                 // The status call took ≈1.6 s: the live cable state is newer.
                 let usb = client::usb_now();
@@ -385,9 +384,9 @@ impl Runtime {
                                 );
                                 self.ui.flash(match (on, connected) {
                                     (true, true) => {
-                                        "Reconnect the cable to open the SD card as a drive"
+                                        "Reconnect the USB cable to use the SD card as a drive"
                                     }
-                                    (true, false) => "The SD card opens as a drive on a computer",
+                                    (true, false) => "Your computer can now access the SD card",
                                     (false, _) => "The SD card opens in Music Transfer",
                                 });
                             }

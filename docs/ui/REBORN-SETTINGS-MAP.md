@@ -8,6 +8,8 @@
 > `crates/reborn-ui/src/views_places.rs` (the first page and its panel),
 > `crates/reborn-ui/src/settings_help.rs` (what every setting does: the line, the longer text, the default).
 
+See also the [English UI writing guide](https://github.com/SchulzCode/Y2Linux/blob/main/docs/developer/UI-WRITING.md).
+
 ## Before you add a setting
 
 **First find the right place, then add the setting.** A new setting never goes "somewhere for now". Ask:
@@ -27,7 +29,7 @@
    or a slider in the panel.
 6. **Explain it.** Every settings row has an entry in `settings_help::HELP`: the line under its page
    (two lines at most, one on the root) and, where there is more to say, the longer text that holding Select
-   on the row shows, with "Out of the box" and Restore Default for a setting with a default
+   on the row shows, with "Default" and Restore Default for a setting with a default
    (`settings_help::default_label`, `restore`). Pickers say what each choice means. The test
    `every_settings_row_is_explained` walks every page with every row in focus.
 7. **Update this map** and the previews (`app/reborn/src/bin/reborn-preview.rs`) in the same change.
@@ -68,7 +70,7 @@ Settings                     (beside the places: what stands on the one in focus
 │  ├ Home Menu               the places on Home and their order, Now Playing last (a switch, no place to move to)
 │  └ Sorting                 Sort Albums · Artist's Albums › · Sort Genres · Ignore “The” and “A” · Audiobook Series
 ├ Music & Storage            Scan for Music · Storage › · Wi-Fi Share › · Last.fm ›
-│  └ Files Not Read          the files a scan could not read (under Scan for Music, only while there are any)
+│  └ Unreadable Files          the files a scan could not read (under Scan for Music, only while there are any)
 ├ Display & Battery          Brightness · Screen Off After › · Battery Saver ›
 ├ Buttons & Wheel            Buttons › · Hold Time › · Scrolling › · Wheel Click · Haptics ›
 │  ├ Buttons                 Layout › · In Menus › · On Now Playing › · Screen Off › · Save/Discard
@@ -122,7 +124,7 @@ older versions after Restore Previous System.
 page's own (`components::status_bar`). Back returns to the row you came from.
 
 **More about a setting.** Holding Select on a settings row opens a page with what it does, how it came
-("Out of the box: On.") and, while it differs, **Restore Default** beside Back (`settings_help::open_more`,
+("Default: On.") and, while it differs, **Restore Default** beside Back (`settings_help::open_more`,
 `Ui::more_about`, `Screen::ValueDetail`). Rows with nothing to add to their line (the places, links to a
 page) keep what holding Select did before.
 Two rows use the same page for something else: holding Select on Error Reports' **Install ID** shows the ID
@@ -158,7 +160,7 @@ music and Play/Pause plays the row in focus (`list_actions::play_chosen`); on wh
 **Sorting** (`Screen::Customize` with "sorting"): **Sort Genres** by name or by how many songs they hold (Y2Reborn
 #285), and **Ignore “The” and “A”** (Y2Reborn #320), which off files every name as it is written.
 
-**Files Not Read** (`Screen::SettingsLibrary` with "unread_files", `state/unread-files.json`, Y2Reborn #304) lists the
+**Unreadable Files** (`Screen::SettingsLibrary` with "unread_files", `state/unread-files.json`, Y2Reborn #304) lists the
 files the last scans could not open. Holding Select on one offers Delete….
 
 **FM Radio** is not a row of Settings: holding Select on FM Radio in Radio offers **Hide FM Radio**, and while it is
@@ -172,9 +174,9 @@ Music & Storage's **Wi-Fi Share** is a page of `Screen::SettingsLibrary` (filter
 file browser as a QR code and in letters, and the six-digit code it asks for. Sharing runs exactly while that
 page is on screen; **Stop Sharing** is Back ([plan](REBORN-WIFI-SHARE.md)).
 
-Music & Storage's **Storage** page ends with **SD Card as a USB Stick** (a switch, off by default; only when the platform
+Music & Storage's **Storage** page ends with **Use SD card as a USB drive** (a switch, off by default; only when the platform
 reports `sd_disk`): a connected computer then gets the SD card as a USB drive instead of a second Music Transfer
-storage, and Storage says "On the computer · Eject it there" while it has it (Y2Linux
+storage, and Storage says "Eject the card on your computer" while it has it (Y2Linux
 `docs/planning/SD-DISK-MODE-PLAN.md`). It runs `y2-platform usb-sd-disk on|off`.
 
 Music & Storage's hint line names the audio the last scan left out because Reborn cannot play its type ("43 files can't

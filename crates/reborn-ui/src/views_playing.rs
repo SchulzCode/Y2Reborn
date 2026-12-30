@@ -113,11 +113,11 @@ pub fn now_playing(
         && !m.sources.iter().any(|s| s.id == t.source_id && s.online);
     if source_offline || m.playback == PlaybackState::Error || starting(m) {
         let note = if source_offline {
-            "SD card removed · reinsert it"
+            "SD card removed · Reinsert the card"
         } else if m.playback == PlaybackState::Error && radio {
-            "Station stopped · choose it again"
+            "Station stopped · Select it again"
         } else if m.playback == PlaybackState::Error {
-            "No audio output · check headphones"
+            "No audio · Check headphones"
         } else if radio {
             "Tuning in…"
         } else {

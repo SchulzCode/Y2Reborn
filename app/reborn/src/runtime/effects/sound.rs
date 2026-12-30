@@ -20,8 +20,9 @@ impl Runtime {
             .map_err(|_| "Bluetooth busy")?;
         self.model.settings.codec_preference = preference;
         self.dirty.mark_both();
-        self.ui
-            .flash("Codec saved. It applies when the headphones connect or at the next pause.");
+        self.ui.flash(
+            "Codec saved. It takes effect the next time you pause or connect your headphones.",
+        );
         Ok(())
     }
 

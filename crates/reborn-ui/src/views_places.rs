@@ -188,7 +188,7 @@ fn explained(c: &mut Canvas, ui: &Ui, m: &AppModel, row: &Item, status: &str) {
     let mut bottom = y + h - 12.;
     if settings_help::restore(m, &row.key).is_some() {
         if let Some(default) = settings_help::default_label(&row.key) {
-            let words = format!("Out of the box: {default}. Hold Select to go back to it.");
+            let words = format!("Default: {default}. Hold Select for options.");
             let lines = text::wrap(Face::R11, &words, width, 3);
             bottom -= lines.len() as f32 * 15.;
             small(c, &lines, Face::R11, (left, bottom + 7., 15.), color::DIM);

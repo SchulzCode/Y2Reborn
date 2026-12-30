@@ -22,21 +22,24 @@ pub struct VideoPicture {
 }
 
 /// A film whose picture the player cannot show, named by its format.
-pub(crate) fn unplayable_note(t: &Track) -> String {
-    let codec = match t.video_codec().unwrap_or("") {
+fn codec_name(t: &Track) -> String {
+    match t.video_codec().unwrap_or("") {
         "hevc" => "HEVC (H.265)".to_owned(),
         "av1" => "AV1".to_owned(),
         "mpeg2video" => "MPEG-2".to_owned(),
         other => other.to_uppercase(),
-    };
-    format!("Can't play · {codec}")
+    }
+}
+
+pub(crate) fn unplayable_note(t: &Track) -> String {
+    format!("Unsupported · {}", codec_name(t))
 }
 
 /// What Select on a film the player cannot show says instead of playing it.
 pub(crate) fn unplayable_message(t: &Track) -> String {
     format!(
-        "{}. Convert it to H.264 MP4 to watch it here.",
-        unplayable_note(t).replace("Can't play · ", "This film is ")
+        "This video uses {}. Convert it to an MP4 file with H.264 video.",
+        codec_name(t)
     )
 }
 
@@ -145,10 +148,10 @@ mod tests {
             codec: "hevc/aac".into(),
             ..Default::default()
         };
-        assert_eq!(unplayable_note(&film), "Can't play · HEVC (H.265)");
+        assert_eq!(unplayable_note(&film), "Unsupported · HEVC (H.265)");
         assert_eq!(
             unplayable_message(&film),
-            "This film is HEVC (H.265). Convert it to H.264 MP4 to watch it here."
+            "This video uses HEVC (H.265). Convert it to an MP4 file with H.264 video."
         );
     }
 

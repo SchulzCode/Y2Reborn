@@ -961,29 +961,29 @@ pub(crate) const SCAN_FOR_FILES: &str = "Scan for New Files";
 pub(crate) fn empty_copy(m: &AppModel) -> (&'static str, &'static str, Option<&'static str>) {
     if m.screen == Screen::Queue {
         return (
-            "Nothing Up Next",
-            "Choose an album, artist or song to start listening.",
+            "Queue empty",
+            "Choose a song, album or artist to start listening.",
             Some("Browse Music"),
         );
     }
     if m.library.scanning {
         return (
-            "Finding Your Music…",
-            "Your library appears here as music is found.",
+            "Scanning for music…",
+            "Songs appear here as the player finds them.",
             None,
         );
     }
     if !m.sources.iter().any(|s| s.online) {
         return (
             "Can't Read Your Music",
-            "Restart the player. If an SD card was removed, reinsert it.",
+            "Reinsert the SD card if you removed it, then restart the player.",
             None,
         );
     }
     if m.library.error.is_some() {
         return (
             "Scan Didn't Finish",
-            "Your existing music was kept. Scan again to finish.",
+            "Your library is intact. Scan again to finish.",
             Some(SCAN_FOR_MUSIC),
         );
     }
@@ -1000,14 +1000,14 @@ pub(crate) fn empty_copy(m: &AppModel) -> (&'static str, &'static str, Option<&'
         .contains(&filter)
     {
         return (
-            "Nothing Played Yet",
-            "Songs show up here once you have listened to them.",
+            "No listening history",
+            "Songs appear here after you play them.",
             None,
         );
     }
     (
         "No Music Yet",
-        "Connect Y2 to a computer and copy songs to Internal Storage or the SD card.",
+        "Connect the player to a computer and copy music to Internal Storage or the SD card.",
         Some(SCAN_FOR_MUSIC),
     )
 }

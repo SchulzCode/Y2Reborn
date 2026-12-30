@@ -15,8 +15,7 @@ const PICTURE: &str = "skin-store-";
 /// The highest list number seen: an older one is refused, so nobody can hide a withdrawal.
 const SERIAL: &str = "state/skin-store.json";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub(super) const LIST_BROKEN: &str =
-    "The store's list can't be trusted right now. Try again later.";
+pub(super) const LIST_BROKEN: &str = "Couldn't verify the store list. Try again later.";
 
 /// One thread at a time looks into or changes the Skins folders.
 static FOLDERS: Mutex<()> = Mutex::new(());
@@ -79,7 +78,7 @@ pub(super) fn words(error: &fetch::Error) -> &'static str {
     match error {
         fetch::Error::Offline => "The store can't be reached. Check Wi-Fi and try again.",
         fetch::Error::Missing => "The store doesn't have it right now. Try again later.",
-        fetch::Error::Damaged => "It arrived damaged and wasn't used. Try again.",
+        fetch::Error::Damaged => "Download damaged. Nothing was installed. Try again.",
         fetch::Error::Cancelled => "Cancelled",
     }
 }
@@ -327,7 +326,7 @@ impl Runtime {
 
     fn install_skin(&mut self, id: String) -> Result<(), String> {
         if self.skin_store.busy() {
-            return Err("Another skin is on its way. Wait for it.".into());
+            return Err("Wait for the current skin to finish downloading.".into());
         }
         let Some(entry) = self.skin_store.catalog.as_ref().and_then(|c| c.skin(&id)) else {
             return Err("This skin is no longer in the store.".into());
@@ -364,11 +363,11 @@ impl Runtime {
 
     fn remove_skin(&mut self, id: String) -> Result<(), String> {
         if self.skin_store.busy() {
-            return Err("Another skin is on its way. Wait for it.".into());
+            return Err("Wait for the current skin to finish downloading.".into());
         }
         let place = self
             .place_of(&id)
-            .ok_or("This skin belongs to Reborn and can't be removed.")?;
+            .ok_or("Built-in skins can't be removed.")?;
         let folder = id.clone();
         let done = thread(move || place.change(|skins| install::remove(skins, &folder)))?;
         self.skin_store.work = Some(Work {

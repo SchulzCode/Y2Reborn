@@ -481,6 +481,11 @@ pub enum HealthLevel {
     Failed,
 }
 
+/// Keep network errors consistent in Wi-Fi settings and service notifications.
+pub const WIFI_DNS_HINT: &str = "Wi-Fi connected. Check your network's DNS settings.";
+pub const WIFI_ADDRESS_HINT: &str =
+    "Connected to Wi-Fi, but the network didn't assign an IP address.";
+
 /// Normal-user Wi-Fi problems; supplicant states never leave the platform crate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WifiProblem {

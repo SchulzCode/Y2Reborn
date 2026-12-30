@@ -106,7 +106,7 @@ fn list(ui: &Ui, m: &AppModel) -> Page {
             .with_rows(vec![row("Wi-Fi", "wifi", "").with_kind(RowKind::Chevron)]),
             StoreList::Failed(why) => Page::hero("No Skins Right Now", why.as_str())
                 .with_rows(vec![row("Try Again", "skin_store", "")]),
-            StoreList::Ready => Page::hero("No Skins Yet", "Nothing is in the store."),
+            StoreList::Ready => Page::hero("No Skins Yet", "The store has no skins yet."),
             StoreList::None | StoreList::Loading => {
                 Page::hero("Loading the Skins…", "This takes a moment.")
             }
@@ -202,7 +202,7 @@ fn about(ui: &Ui, m: &AppModel, id: &str) -> Page {
     let mut page = Page::hero(name(ui, id), description(ui, id)).with_rows(rows);
     page.status = own
         .and_then(|o| o.withdrawn.as_ref())
-        .map(|why| format!("Taken back from the store: {why}"))
+        .map(|why| format!("Removed from the store: {why}"))
         .or_else(|| {
             let needs = skin?.needs.as_ref()?;
             Some(format!(

@@ -159,7 +159,7 @@ impl Ui {
                 if m.screen == Screen::RadioStations {
                     Self::back(m);
                 }
-                self.flash("Hidden. Radio's last row, Show FM Radio, brings it back.");
+                self.flash("FM hidden. Choose Show FM Radio at the bottom of Radio to restore it.");
                 Effect::Radio(RadioRequest::FmShow(false))
             }
             "radio_favorites" => list(m, self, "Favorites", RadioRequest::Favorites),

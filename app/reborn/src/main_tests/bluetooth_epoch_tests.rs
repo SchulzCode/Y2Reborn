@@ -52,7 +52,7 @@ fn a_start_refused_for_a_missing_peer_counts_as_a_disconnect() {
     ));
     gone.available = false;
     assert!(!super::selected_peer_gone(&output, &gone, refused));
-    assert!(super::friendly_error(refused).starts_with("Bluetooth headphones aren't connected"));
+    assert!(super::friendly_error(refused).starts_with("Connect Bluetooth headphones"));
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn a_song_on_a_refused_card_does_not_ask_for_a_reinsert() {
     assert!(super::refused_card_error(missing, SdCard::NeedsRepair)
         .is_some_and(|m| m.contains("needs repair")));
     assert!(super::refused_card_error(missing, SdCard::CheckTimedOut)
-        .is_some_and(|m| m.contains("too long")));
+        .is_some_and(|m| m.contains("timed out")));
     assert_eq!(super::refused_card_error(missing, SdCard::Absent), None);
     assert_eq!(
         super::refused_card_error("queue is empty", SdCard::NeedsRepair),

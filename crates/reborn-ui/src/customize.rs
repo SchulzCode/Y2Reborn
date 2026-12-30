@@ -134,7 +134,7 @@ pub(crate) fn title(filter: &str) -> String {
     .into()
 }
 
-/// The name of how a two- or three-way setting came (`settings_help`'s "Out of the box").
+/// The default label for a two- or three-way setting.
 pub(crate) fn default_name(key: &str) -> Option<&'static str> {
     let d = AppModel::default();
     Some(match key {
@@ -192,16 +192,20 @@ fn choices(m: &AppModel, setting: &str) -> Option<(&'static str, Vec<Choice>)> {
         "wrap_around" => (
             "Lists Wrap Around",
             [
-                (WrapAround::Off, "Off", "Every list stops at its ends."),
+                (
+                    WrapAround::Off,
+                    "Off",
+                    "Stop at the first and last item in each list.",
+                ),
                 (
                     WrapAround::Menus,
                     "Menus Only",
-                    "Home, Music and Settings go round; the library stops at its ends.",
+                    "Wrap around in Home, Music and Settings only.",
                 ),
                 (
                     WrapAround::Everywhere,
                     "Everywhere",
-                    "Every list goes round, the library too.",
+                    "Wrap around in all lists, including your library.",
                 ),
             ]
             .map(|(v, name, meaning)| {
@@ -215,12 +219,12 @@ fn choices(m: &AppModel, setting: &str) -> Option<(&'static str, Vec<Choice>)> {
                 (
                     ArtistAlbums::OldestFirst,
                     "Oldest First",
-                    "By release year, the first album at the top.",
+                    "Show the earliest releases first.",
                 ),
                 (
                     ArtistAlbums::NewestFirst,
                     "Newest First",
-                    "By release year, the latest album at the top.",
+                    "Show the latest releases first.",
                 ),
                 (ArtistAlbums::Title, "A to Z", "By album title."),
             ]
@@ -237,17 +241,9 @@ fn choices(m: &AppModel, setting: &str) -> Option<(&'static str, Vec<Choice>)> {
         "haptics" => (
             "Haptics",
             [
-                (Haptics::Off, "Off", "No buzz."),
-                (
-                    Haptics::Light,
-                    "Light",
-                    "A light tick on each button press.",
-                ),
-                (
-                    Haptics::Strong,
-                    "Strong",
-                    "A firm tick on each button press.",
-                ),
+                (Haptics::Off, "Off", "No vibration."),
+                (Haptics::Light, "Light", "Vibrate lightly with each press."),
+                (Haptics::Strong, "Strong", "Vibrate firmly with each press."),
             ]
             .map(|(v, name, meaning)| choice(name, meaning, s.haptics == v, Effect::SetHaptics(v)))
             .into(),

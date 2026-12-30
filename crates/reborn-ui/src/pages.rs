@@ -114,7 +114,7 @@ fn home_menu(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
             .with_kind(RowKind::Toggle(m.settings.home_shows(NOW_PLAYING))),
     );
     let mut page = Page::rows(rows);
-    page.status = Some("Hold the centre button on an item to move it.".into());
+    page.status = Some("Hold Select on an item to move it.".into());
     page
 }
 
@@ -224,7 +224,7 @@ fn page_of(ui: &Ui, m: &AppModel, tracks: &[Track]) -> Page {
         Screen::HomeMenu => home_menu(ui, m, tracks),
         Screen::NowPlaying if m.current().is_none() => Page::hero(
             "Nothing Playing",
-            "Choose an album, artist or song to start listening.",
+            "Choose a song, album or artist to start listening.",
         )
         .with_rows(vec![Item::new("Browse Music", "home")]),
         Screen::NowPlaying => Page::default(),
@@ -502,14 +502,15 @@ fn lastfm(ui: &Ui, m: &AppModel) -> Page {
     if l.approval.is_some() {
         return Page::hero(
             "Scan to Sign In",
-            "Open the code with your phone's camera and allow Y2Reborn. This page continues by itself.",
+            "Scan the code with your phone and allow Y2Reborn access. Sign-in will finish \
+                 automatically.",
         )
         .with_rows(vec![row("Cancel", "lastfm_cancel", "")]);
     }
     if !l.available {
         return Page::hero(
             "Last.fm Isn't Available",
-            "This build of Reborn has no Last.fm key. The scrobbler log still works.",
+            "This version can't connect to Last.fm. You can still save a local scrobble log.",
         )
         .with_rows(vec![log]);
     }
@@ -529,7 +530,7 @@ fn lastfm(ui: &Ui, m: &AppModel) -> Page {
         ]);
     };
     let waiting = match l.waiting {
-        0 => "Nothing waiting".to_owned(),
+        0 => "Nothing to send".to_owned(),
         n => crate::components::count(n, "play", "plays") + " waiting",
     };
     Page::rows(vec![
@@ -660,8 +661,8 @@ fn headphone_level(m: &AppModel) -> Page {
             .collect(),
     );
     page.status = Some(
-        "Low suits earphones and IEMs, Medium most headphones, High hard-to-drive \
-         headphones. The volume changes with it, so the music stays as loud."
+        "Try Low for earphones, Medium for most headphones or High for models that need more \
+             power. Volume adjusts to keep the level similar."
             .into(),
     );
     page
@@ -682,7 +683,7 @@ fn dac_filter(m: &AppModel) -> Page {
             .collect(),
     );
     page.status =
-        Some("How the headphone DAC filters between samples. Fast is the usual choice.".into());
+        Some("Choose a DAC filter for wired headphones. Fast is the usual setting.".into());
     page
 }
 
@@ -746,9 +747,9 @@ fn screen_timeout(m: &AppModel) -> Page {
     );
     page.status = Some(
         if labels.get(m.navigation.focus).is_some_and(|(s, _)| *s == 0) {
-            "Never keeps the screen on while music plays and drains the battery faster."
+            "Choose Never to keep the screen on during playback. This uses more battery."
         } else {
-            "The screen turns off after this long without a button press."
+            "Choose how long the screen stays on after a button press."
         }
         .into(),
     );
@@ -773,12 +774,12 @@ fn battery_saver(m: &AppModel) -> Page {
             .copied()
             .unwrap_or(m.settings.battery_saver)
         {
-            reborn_core::BatterySaver::Off => "The screen and animations stay as you set them.",
+            reborn_core::BatterySaver::Off => "Keep your current display settings.",
             reborn_core::BatterySaver::Automatic => {
-                "Turns on by itself at 15 % on the battery: a dimmer screen, off after 15 s."
+                "At 15% battery, dim the screen and turn it off after 15 seconds of inactivity."
             }
             reborn_core::BatterySaver::On => {
-                "A dimmer screen, off after 15 s, and no animation. The music is unchanged."
+                "Dim the screen, use a 15-second timeout and stop animations. Music keeps playing."
             }
         }
         .into(),
@@ -802,11 +803,11 @@ fn theme(ui: &Ui, m: &AppModel) -> Page {
         let detail = skin
             .problem
             .as_ref()
-            .map(|_| "Can't be used · Select for why".to_owned())
+            .map(|_| "Unavailable · Press Select for details".to_owned())
             // A message at the start is soon covered by the next one: it stands here too.
             .or_else(|| {
                 let held = ui.store.held_back.as_deref() == Some(&*skin.id);
-                held.then(|| "Kept Reborn from starting · Select to try again".to_owned())
+                held.then(|| "Blocked startup · Press Select to retry".to_owned())
             });
         looks.push(look(&skin.name, &skin.id, detail.unwrap_or_default()));
     }
@@ -819,8 +820,7 @@ fn theme(ui: &Ui, m: &AppModel) -> Page {
     let missing =
         !chosen.is_empty() && chosen != light && !ui.themes.iter().any(|t| t.id == *chosen);
     let mut page = Page::rows(rows);
-    page.status = missing
-        .then(|| "The skin you chose isn't on the player. Look for it under Get Skins.".into());
+    page.status = missing.then(|| "Skin not found. Look for it in Get Skins.".into());
     page
 }
 
@@ -842,11 +842,12 @@ fn radio_firmware(m: &AppModel, radio: &str) -> Option<Page> {
         RadioFirmware::Missing => Page::hero(format!("{radio} Needs the Radio Firmware"), how),
         RadioFirmware::Installing => Page::hero(
             "Installing the Radio Firmware…",
-            "This takes a few seconds. Wi-Fi and Bluetooth start by themselves.",
+            "Wi-Fi and Bluetooth will start automatically in a few seconds.",
         ),
         RadioFirmware::Failed => Page::hero(
             "That File Isn't the Y2 Firmware",
-            "Use system.img from the Innioasis Y2 firmware package (v3.2.0). Delete the copied file and copy the right one.",
+            "Replace the copied file with system.img from the Innioasis Y2 v3.2.0 firmware \
+                 package.",
         ),
         RadioFirmware::Ready | RadioFirmware::Unknown => return None,
     })
@@ -857,13 +858,13 @@ fn wifi(ui: &Ui) -> Page {
     if !w.available {
         return Page::hero(
             "Wi-Fi Is Starting…",
-            "Wi-Fi becomes available a few seconds after the player starts.",
+            "Wi-Fi will be ready in a few seconds.",
         );
     }
     if !w.powered {
         return Page::hero(
             "Wi-Fi Is Off",
-            "Turn it on to sync the clock and get updates.",
+            "Turn on Wi-Fi to sync the clock and check for updates.",
         )
         .with_rows(vec![
             row("Wi-Fi", "wifi_power", "").with_kind(RowKind::Toggle(false))
@@ -954,12 +955,8 @@ pub fn wifi_status_line(ui: &Ui) -> Option<String> {
             WifiProblem::WrongPassword => {
                 format!("Couldn't connect{name}. Check the password and try again.")
             }
-            WifiProblem::NoAddress => {
-                "Connected to Wi-Fi, but couldn't get a network address.".into()
-            }
-            WifiProblem::NoInternetNames => {
-                "Network connected, but internet name lookup isn't working.".into()
-            }
+            WifiProblem::NoAddress => reborn_core::platform::WIFI_ADDRESS_HINT.into(),
+            WifiProblem::NoInternetNames => reborn_core::platform::WIFI_DNS_HINT.into(),
             WifiProblem::NetworkNotFound => "Network not found. Move closer and try again.".into(),
             WifiProblem::Other => format!("Couldn't connect{name}. Try again."),
         });
@@ -981,7 +978,7 @@ fn bluetooth(ui: &Ui, m: &AppModel) -> Page {
     if !b.available {
         return Page::hero(
             "Bluetooth Is Starting…",
-            "Bluetooth becomes available a few seconds after the player starts.",
+            "Bluetooth will be ready in a few seconds.",
         );
     }
     if !b.powered {
@@ -1030,7 +1027,7 @@ fn bluetooth(ui: &Ui, m: &AppModel) -> Page {
     let quality = m.platform.snapshot.bluetooth_quality;
     let mut page = Page::rows(rows);
     page.status = if quality.pending_restart {
-        Some("Saved. It applies when nothing plays; headphones reconnect once.".into())
+        Some("Saved. Pause playback to apply. Your headphones will reconnect once.".into())
     } else if let Some(problem) = &b.problem {
         Some(problem.clone())
     } else {
@@ -1038,16 +1035,16 @@ fn bluetooth(ui: &Ui, m: &AppModel) -> Page {
             // A search also leaves the player visible for 2 minutes (y2-radiod), for a car
             // that pairs from its side (Y2Linux #116).
             reborn_core::RadioScan::Starting | reborn_core::RadioScan::Scanning => Some(format!(
-                "Searching… Put your headphones in pairing mode. A car can find this player \
-                     as “{}” for 2 minutes.",
+                "Searching… Put your headphones in pairing mode. For 2 minutes, your car can \
+                     find this player as “{}”.",
                 b.name.as_deref().unwrap_or("Y2Linux")
             )),
             reborn_core::RadioScan::Complete { found: 0 } => {
                 Some("No devices found. Put your headphones in pairing mode.".into())
             }
-            _ if b.devices.is_empty() => Some(
-                "No Bluetooth audio device connected. Pair a device to listen wirelessly.".into(),
-            ),
+            _ if b.devices.is_empty() => {
+                Some("Pair headphones or a speaker to listen over Bluetooth.".into())
+            }
             _ => None,
         }
     };
@@ -1121,7 +1118,7 @@ fn pc_transfer(m: &AppModel) -> Page {
     let page = if m.library.scanning && m.platform.snapshot.usb != UsbTransfer::Copying {
         Page::hero(
             "Refreshing Music…",
-            "Your music will appear when the scan finishes.",
+            "Your music will appear after the scan.",
         )
     } else {
         match m.platform.snapshot.usb {
@@ -1135,22 +1132,22 @@ fn pc_transfer(m: &AppModel) -> Page {
             ),
             UsbTransfer::Developer => Page::hero(
                 "Advanced USB Transfer",
-                "Use your configured file-transfer client to copy music.",
+                "Use your file transfer app to copy music.",
             ),
             UsbTransfer::Starting => {
                 Page::hero("Preparing PC Transfer…", "Keep the USB cable connected.")
             }
             UsbTransfer::Error => Page::hero(
                 "File Transfer Interrupted",
-                "Check storage space. Reconnect the USB cable and retry the copy.",
+                "Check free space, reconnect the USB cable and try again.",
             ),
             UsbTransfer::Disconnected => Page::hero(
                 "Connect to a Computer",
-                "Connect Y2 to a computer with a USB cable to transfer music.",
+                "Connect the player to a computer by USB to copy music.",
             ),
             UsbTransfer::Unknown => Page::hero(
                 "Checking Connection…",
-                "Connect Y2 to a computer with a USB cable to transfer music.",
+                "Connect the player to a computer by USB to copy music.",
             ),
         }
     };
@@ -1179,7 +1176,7 @@ fn lastfm_summary(ui: &Ui, m: &AppModel) -> String {
 }
 
 /// The hidden service menu: everything an owner or developer needs that a
-/// listener does not. Reached by tapping the version in About & Updates.
+/// listener does not. Reached by tapping the version in About.
 fn system(ui: &Ui, m: &AppModel) -> Page {
     let s = &m.platform.snapshot;
     let _ = ui;
@@ -1230,7 +1227,7 @@ fn battery(m: &AppModel) -> Page {
         LowBattery::Low => Page::hero("Low Battery", "Connect a charger soon."),
         LowBattery::Critical => Page::hero(
             "Battery Critically Low",
-            "Connect a charger now. The player turns off to protect the battery.",
+            "Connect a charger now. The player is shutting down to protect the battery.",
         ),
         LowBattery::ShuttingDown => Page::hero("Shutting Down", "The battery is empty."),
         LowBattery::Normal => Page::default(),
@@ -1295,7 +1292,8 @@ fn eq_profiles(ui: &Ui, m: &AppModel) -> Page {
     }
     let mut page = Page::rows(rows);
     page.status = Some(
-        "More: AutoEQ ParametricEQ.txt files in an EQ folder on Internal Storage or the SD card."
+        "For more profiles, copy AutoEQ ParametricEQ.txt files to an EQ folder on Internal \
+             Storage or the SD card."
             .into(),
     );
     page
@@ -1351,23 +1349,50 @@ fn equalizer(ui: &Ui, m: &AppModel) -> Page {
 fn sleep(m: &AppModel) -> Page {
     let s = m.platform.snapshot.sleep;
     let (title, body) = match s.phase {
-        SleepPhase::SleepRequested | SleepPhase::SleepPreparing => ("Preparing to Sleep…", "The player is checking that it can sleep safely."),
+        SleepPhase::SleepRequested | SleepPhase::SleepPreparing => (
+            "Preparing to Sleep…",
+            "Checking whether the player can sleep…",
+        ),
         SleepPhase::Sleeping => ("Sleeping", "Press Power to wake the player."),
         SleepPhase::Waking => ("Waking…", "Restoring your player."),
-        SleepPhase::Restored => ("Ready", match s.wake {
-            WakeReason::Power => "The Power button woke your player.",
-            WakeReason::Rtc => "The wake timer woke your player.",
-            WakeReason::Unknown => "Your player is awake again.",
-        }),
-        SleepPhase::RestoreFailed => ("Wake Needs Attention", "Save your place and restart the player. Diagnostics has the last sleep result."),
-        SleepPhase::SleepRefused => ("Player Stayed Awake", match s.problem {
-            Some(SleepProblem::ChargerActive) => "Sleep needs the charger disconnected, so Power turned off the screen instead.",
-            Some(SleepProblem::PlaybackActive) => "Pause music before putting the player to sleep. Power can turn off the screen while music plays.",
-            Some(SleepProblem::QualificationPending) => "Sleep is not available yet, so Power turned off the screen instead. You can also power off.",
-            Some(SleepProblem::Busy) => "The player is finishing another task. Try again when it finishes.",
-            _ => "The player could not sleep safely. Try again or power off.",
-        }),
-        SleepPhase::Awake => ("Sleep", "Power sleeps the player when music is paused. During playback, it turns off the screen."),
+        SleepPhase::Restored => (
+            "Ready",
+            match s.wake {
+                WakeReason::Power => "You pressed Power to wake the player.",
+                WakeReason::Rtc => "The wake timer started the player.",
+                WakeReason::Unknown => "Your player is awake again.",
+            },
+        ),
+        SleepPhase::RestoreFailed => (
+            "Wake Needs Attention",
+            "Save your place and restart. Check \
+             Diagnostics for the last sleep \
+             result.",
+        ),
+        SleepPhase::SleepRefused => (
+            "Player Stayed Awake",
+            match s.problem {
+                Some(SleepProblem::ChargerActive) => {
+                    "Unplug the charger to use sleep. Only the screen \
+                 is off."
+                }
+                Some(SleepProblem::PlaybackActive) => {
+                    "Pause music to put the player to sleep. During \
+                 playback, Power turns off the screen."
+                }
+                Some(SleepProblem::QualificationPending) => {
+                    "Sleep isn't ready. The screen is off. You \
+                 can also turn off the player."
+                }
+                Some(SleepProblem::Busy) => "Another task is running. Try again when it finishes.",
+                _ => "Couldn't enter sleep safely. Try again or turn off the player.",
+            },
+        ),
+        SleepPhase::Awake => (
+            "Sleep",
+            "Press Power to turn off the screen during playback or put \
+             the player to sleep when paused.",
+        ),
     };
     let busy = m.platform.busy.is_some()
         || matches!(
@@ -1417,15 +1442,15 @@ fn storage(m: &AppModel) -> Page {
     let mut page = match internal.state {
         VolumeState::AlmostFull => Page::hero(
             "Storage Almost Full",
-            "Remove some music using a computer to keep the library up to date.",
+            "Connect to a computer and remove some music so the library can update.",
         ),
         VolumeState::LowSpace => Page::hero(
             "Storage Running Low",
-            "Remove some music using a computer when convenient.",
+            "Use a computer to remove music from the player and free up space.",
         ),
         VolumeState::ReadOnly | VolumeState::Error => Page::hero(
             "Storage Problem",
-            "Internal storage can't be written. Restart the player.",
+            "Can't save to internal storage. Restart the player.",
         ),
         _ => Page::default(),
     };
@@ -1480,14 +1505,14 @@ fn storage(m: &AppModel) -> Page {
     // (Y2Linux docs/design/sd-card-usb-drive.md); only on a platform that has it.
     if let Some(on) = s.sd_disk {
         page.rows
-            .push(row("SD Card as a USB Stick", "sd_disk", "").with_kind(RowKind::Toggle(on)));
+            .push(row("Use SD card as a USB drive", "sd_disk", "").with_kind(RowKind::Toggle(on)));
     }
     page = page.fact(
         "Internal Storage",
         match s.internal_setup {
             InternalSetup::Pending(wait) => crate::views_settings::pending_note(wait).into(),
             InternalSetup::Running => "Setting up…".into(),
-            InternalSetup::Waiting { .. } => "Not set up · Old files kept".into(),
+            InternalSetup::Waiting { .. } => "Not set up · Files preserved".into(),
             _ => free_text(internal).unwrap_or_else(|| "Checking…".into()),
         },
     );
@@ -1498,10 +1523,10 @@ fn storage(m: &AppModel) -> Page {
             SdCard::Absent => "No SD card".into(),
             SdCard::Error => "SD card error · Reinsert the card".into(),
             SdCard::NeedsRepair => "Needs repair · Check it on a computer".into(),
-            SdCard::CheckTimedOut => "Check took too long · Insert it again".into(),
+            SdCard::CheckTimedOut => "Check timed out · Reinsert the card".into(),
             SdCard::ReadOnly(_) => "Has errors · Playing only".into(),
-            SdCard::Unchecked(_) => "Not checked · Playing only".into(),
-            SdCard::OnComputer => "On the computer · Eject it there".into(),
+            SdCard::Unchecked(_) => "Unchecked · Playback only".into(),
+            SdCard::OnComputer => "Eject the card on your computer".into(),
             SdCard::Unknown => "Checking…".into(),
         },
     );
@@ -1620,13 +1645,13 @@ pub(crate) fn report_preparing(m: &AppModel) -> Option<Page> {
     )
     .then(|| {
         Page::hero(
-            "Preparing the Report…",
-            "The player collects its logs and removes personal details. This takes about ten seconds.",
+            "Preparing report…",
+            "Removing personal details from the logs. This takes about 10 seconds.",
         )
     })
 }
 
-/// About & Updates > Error Reports (Y2Linux ERROR-REPORTS-PLAN): the switch,
+/// Settings > System > Error Reports (Y2Linux ERROR-REPORTS-PLAN): the switch,
 /// what is sent, a report now, the install ID and the last report. Until the
 /// platform uploads, only Save Report: a file on storage the owner sends.
 fn error_reports(m: &AppModel) -> Page {
@@ -1640,14 +1665,15 @@ fn error_reports(m: &AppModel) -> Page {
         return if upload {
             Page::hero(
                 "What Is Sent",
-                "The player's logs, settings and hardware details. Never your music, names, \
-                 Wi-Fi, Bluetooth or accounts. Sent encrypted over Wi-Fi, kept 180 days.",
+                "Logs, settings and hardware details are encrypted in transit over Wi-Fi and \
+                     kept for 180 days. Reports exclude music, names, Wi-Fi, Bluetooth and \
+                     account details.",
             )
         } else {
             Page::hero(
                 "What Is Saved",
-                "The player's logs, settings and hardware details. Never your music, names, \
-                 Wi-Fi, Bluetooth or accounts. Attach the file to an issue on GitHub.",
+                "Logs, settings and hardware details only. Reports exclude music, names, \
+                     Wi-Fi, Bluetooth and account details. Attach the file to a GitHub issue.",
             )
         };
     }
@@ -1666,7 +1692,7 @@ fn error_reports(m: &AppModel) -> Page {
         if r.destinations.is_empty() {
             return Page::hero(
                 "No Storage Available",
-                "Internal Storage and the SD card can't be written right now.",
+                "Can't save to internal storage or the SD card right now.",
             );
         }
         return Page::rows(
@@ -1687,7 +1713,7 @@ fn error_reports(m: &AppModel) -> Page {
     );
     let saved = r.last.as_ref().filter(|l| l.state == "saved").map(|l| {
         format!(
-            "Last report saved to {}, Error Reports folder.",
+            "Last report saved in the Error Reports folder on {}.",
             l.destination.map_or("storage", |d| d.label())
         )
     });
@@ -1697,7 +1723,7 @@ fn error_reports(m: &AppModel) -> Page {
             row("What Is Saved", "report_info", "").with_kind(RowKind::Chevron),
         ]);
         page.status = Some(saved.unwrap_or_else(|| {
-            "Saves the logs to Internal Storage or the SD card for you to send.".into()
+            "Save logs to Internal Storage or the SD card to share later.".into()
         }));
         return page;
     }
@@ -1720,8 +1746,8 @@ fn error_reports(m: &AppModel) -> Page {
     let mut page = Page::rows(rows);
     page.status = Some(match (&r.last, on) {
         _ if saved.is_some() => saved.unwrap_or_default(),
-        (_, false) => "Off: nothing is collected or sent.".into(),
-        (None, true) => "On: a report is made when something goes wrong.".into(),
+        (_, false) => "Off. No reports are collected or sent.".into(),
+        (None, true) => "On. The player creates a report when something goes wrong.".into(),
         (Some(last), true) => {
             let what = report_trigger_label(&last.trigger);
             match last.state.as_str() {
@@ -1730,9 +1756,9 @@ fn error_reports(m: &AppModel) -> Page {
                 "dropped" => format!("Last report ({what}) couldn't be sent."),
                 "failed" => format!("Last report ({what}) couldn't be sent yet."),
                 _ if r.queued > 1 => {
-                    format!("Last report ({what}) waiting to send, {} in all.", r.queued)
+                    format!("Last report ({what}) queued. Total waiting: {}.", r.queued)
                 }
-                _ => format!("Last report ({what}) waiting to send."),
+                _ => format!("Last report ({what}) queued."),
             }
         }
     });
@@ -1756,6 +1782,8 @@ fn report_trigger_label(trigger: &str) -> &'static str {
         _ => "problem",
     }
 }
+
+pub(crate) const VERIFY_DOWNLOAD: &str = "Checking that the download is complete and authentic.";
 
 /// Software Update, with the Update Notifications toggle (Y2Reborn #97) under every page that
 /// has something to choose (none while a check, download or install runs).
@@ -1787,19 +1815,19 @@ fn update_page(ui: &Ui, m: &AppModel) -> Page {
     let u = &s.update;
     let busy = m.platform.busy;
     if busy == Some(PlatformTask::UpdateCheck) {
-        return Page::hero("Checking for Updates…", "This takes a moment.");
+        return Page::hero("Checking for updates…", "This takes a moment.");
     }
     if busy.is_some_and(PlatformTask::is_update_stage) || u.phase == UpdatePhase::Downloading {
         return match &m.platform.download {
             Some(l) if l.verifying => Page::hero(
-                format!("Checking the Update… {}%", (l.fraction() * 100.) as u32),
-                "Making sure the download is complete and genuine.",
+                format!("Verifying update… {}%", (l.fraction() * 100.) as u32),
+                crate::pages::VERIFY_DOWNLOAD,
             ),
             Some(l) => Page::hero(
-                format!("Downloading Update… {}%", (l.fraction() * 100.) as u32),
+                format!("Downloading update… {}%", (l.fraction() * 100.) as u32),
                 "Keep Wi-Fi on.",
             ),
-            None => Page::hero("Downloading Update…", "Keep Wi-Fi on."),
+            None => Page::hero("Downloading update…", "Keep Wi-Fi on."),
         };
     }
     if !s.observed {
@@ -1807,13 +1835,19 @@ fn update_page(ui: &Ui, m: &AppModel) -> Page {
     }
     if !s.enabled("ota") {
         return Page::hero(
-            "Updates Are Installed with a Computer",
+            "Computer required",
             "Connect the player to a computer to install new software.",
         );
     }
     // Without Wi-Fi a check or a download waited ~30 s for the server; the way to Wi-Fi
     // takes their place (Y2Reborn #96).
-    let wifi = || row("Connect to Wi-Fi", "wifi", "Updates need the internet");
+    let wifi = || {
+        row(
+            "Connect to Wi-Fi",
+            "wifi",
+            "Connect to the internet to update",
+        )
+    };
     let check = if ui.online() {
         disabled(
             Item::new("Check for Updates", "task:update_check"),
@@ -1837,12 +1871,12 @@ fn update_page(ui: &Ui, m: &AppModel) -> Page {
             "Update Available",
             match u.download_bytes {
                 Some(bytes) => format!(
-                    "Version {} ({} MB) downloads and installs in one go; the player restarts at the end.",
+                    "Version {} ({} MB) will download, then the player will restart to install it.",
                     short_version(version),
                     bytes.div_ceil(1_000_000)
                 ),
                 None => format!(
-                    "Version {} downloads and installs in one go; the player restarts at the end.",
+                    "Version {} will download, then the player will restart to install it.",
                     short_version(version)
                 ),
             },
@@ -1859,11 +1893,10 @@ fn update_page(ui: &Ui, m: &AppModel) -> Page {
             "Ready to Install",
             match &u.queued_version {
                 Some(version) => format!(
-                    "Version {} is downloaded. The player restarts to install it. \
-                     It takes about a minute.",
+                    "Version {} is ready. The player will restart to install it.",
                     short_version(version)
                 ),
-                None => "The player restarts to install. It takes about a minute.".into(),
+                None => "The player will restart to install the update.".into(),
             },
         )
         .with_rows(vec![
@@ -1877,12 +1910,12 @@ fn update_page(ui: &Ui, m: &AppModel) -> Page {
             ),
         ]),
         UpdatePhase::Installing => Page::hero(
-            "Finishing the Update…",
-            "The new version is checking itself. This takes a minute.",
+            "Finishing update…",
+            "Checking the new version. This may take a minute.",
         ),
         UpdatePhase::Restoring => Page::hero(
             "Restoring the Previous Version",
-            "The update didn't start properly. Turn the player off, then press Power.",
+            "The update didn't start correctly. Turn off the player, then press Power.",
         ),
         UpdatePhase::Checking | UpdatePhase::Downloading => {
             Page::hero("Working…", "This takes a moment.")
@@ -1891,7 +1924,7 @@ fn update_page(ui: &Ui, m: &AppModel) -> Page {
             // Also after a wake while Wi-Fi was still reconnecting: it may be on.
             UpdateProblem::NeedsNetwork => Page::hero(
                 "Couldn't Reach the Update Server",
-                "Make sure Wi-Fi is connected, then check again.",
+                "Check your Wi-Fi connection and try again.",
             )
             .with_rows(if ui.online() {
                 vec![Item::new("Wi-Fi", "wifi"), check]
@@ -1899,40 +1932,40 @@ fn update_page(ui: &Ui, m: &AppModel) -> Page {
                 vec![check]
             }),
             UpdateProblem::NoUpdateSource | UpdateProblem::NeedsComputer => Page::hero(
-                "Updates Are Installed with a Computer",
+                "Computer required",
                 "Connect the player to a computer to install new software.",
             ),
             UpdateProblem::NotEnoughSpace => Page::hero(
                 "Not Enough Space for the Update",
                 match u.space_needed_mb {
                     Some(mb) => format!(
-                        "The player cleared what it could, but the update needs {mb} MB of system space. Your music is not affected. Connect the player to a computer to update."
+                        "The update needs {mb} MB of system space. Use a computer to update. \
+                             Your music is unchanged."
                     ),
-                    None => "The player cleared what it could. Your music is not affected. Connect the player to a computer to update.".into(),
+                    None => {
+                        "There isn't enough system space. Use a computer to update. Your music \
+                         is unchanged."
+                            .into()
+                    }
                 },
             )
             .with_rows(vec![check]),
-            UpdateProblem::NeedsCharge => Page::hero(
-                "Connect the Charger",
-                "Installing needs the charger or at least half a battery.",
-            )
-            .with_rows(vec![check]),
+            UpdateProblem::NeedsCharge => {
+                Page::hero("Connect the Charger", crate::UPDATE_CHARGE_HINT).with_rows(vec![check])
+            }
             UpdateProblem::VerificationFailed => Page::hero(
                 "Update Couldn't Be Verified",
-                "Nothing was changed on your player.",
+                "Nothing changed on your player.",
             )
             .with_rows(vec![check]),
-            UpdateProblem::Other => Page::hero(
-                "Update Didn't Finish",
-                "Nothing was changed on your player.",
-            )
-            .with_rows(vec![check]),
+            UpdateProblem::Other => {
+                Page::hero("Update Didn't Finish", "Nothing changed on your player.")
+                    .with_rows(vec![check])
+            }
         },
-        UpdatePhase::Unknown => Page::hero(
-            "Software Update",
-            "See whether a newer version is available.",
-        )
-        .with_rows(vec![check]),
+        UpdatePhase::Unknown => {
+            Page::hero("Software Update", "Check for a newer version.").with_rows(vec![check])
+        }
     }
 }
 

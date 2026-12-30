@@ -135,7 +135,7 @@ fn load(job: &Job, revision: &AtomicU64) -> State {
 fn read(job: &Job, revision: &AtomicU64) -> Result<Option<lyrics::Lyrics>, String> {
     let source = reborn_platform::storage::pin_track(&job.track, &job.music)?;
     if !source.matches_revision(job.track.size, job.track.mtime) {
-        return Err("The song changed; reopen Lyrics after the library refreshes".into());
+        return Err("Song changed. Reopen Lyrics after the library updates.".into());
     }
     let mut sidecar = None;
     for extension in ["lrc", "LRC"] {

@@ -423,13 +423,13 @@ pub fn app_request(request: &AppRequest) -> Result<(), String> {
     call(&args, seconds).map(|_| ()).map_err(|reason| {
         match reason.as_str() {
             "no_space" => "Not enough free space on the player.",
-            "running" => "It is open right now.",
+            "running" => "Close the app first.",
             "update_check" => "The player is finishing an update. Try again in a few minutes.",
             "busy" => "The player is busy. Try again in a moment.",
-            "not_installed" => "It isn't installed any more.",
-            "needs_newer_player" => "It needs a newer Y2Linux. Update in Settings › System.",
+            "not_installed" => "This app is no longer installed.",
+            "needs_newer_player" => "Update Y2Linux in Settings › System › Software Update.",
             "isolation_unavailable" => {
-                "This player can't run apps safely. Update in Settings › System."
+                "Can't run apps safely. Update Y2Linux in Settings › System."
             }
             "timeout" => "That took too long. Please try again.",
             _ => "That didn't work. Please try again.",
@@ -462,8 +462,8 @@ fn reports(task: PlatformTask) -> Result<ReportState, String> {
     if answer["queued"] == false {
         return Err(match answer["reason"].as_str() {
             Some("not_enabled") => "Turn on Error Reports first.",
-            Some("daily_limit") => "Enough reports for today. Try again tomorrow.",
-            _ => "The report couldn't be made. Please try again.",
+            Some("daily_limit") => "Daily report limit reached. Try again tomorrow.",
+            _ => "Couldn't create the report. Try again.",
         }
         .into());
     }
@@ -536,13 +536,13 @@ fn sd_repair_result(v: &Value) -> OperationResult {
 /// `y2-platform media repair` refusals in the owner's words.
 fn sd_repair_error(error: &str) -> String {
     if error.contains("charger_or_battery") {
-        "Connect a charger first, or charge to at least 30 %."
+        "Connect a charger or charge the battery to at least 30%."
     } else if error.contains("usb") {
         "Unplug the player from the computer first."
     } else if error.contains("unmount_busy") || error.contains("busy") {
         "The SD card is still in use. Stop the music, then try again."
     } else if error.contains("not_marked") {
-        "The SD card doesn't need a repair."
+        "No repairs needed."
     } else if error.contains("card_changed") {
         "The SD card was changed. Try again."
     } else if error.contains("not_repairable") {
@@ -552,7 +552,7 @@ fn sd_repair_error(error: &str) -> String {
     } else if error.contains("in_progress") {
         "The SD card is busy. Try again in a moment."
     } else if error.contains("errors_left") {
-        "Some errors are left. Check the card on a computer."
+        "Some errors remain. Check the SD card on a computer."
     } else {
         "The SD card couldn't be repaired. Check it on a computer."
     }
@@ -583,7 +583,7 @@ fn clock_error(error: &str) -> String {
     if error.contains("date_out_of_range") {
         "Choose a date closer to today.".into()
     } else if error.contains("network_time_active") {
-        "The time already comes from the internet.".into()
+        "The clock already syncs over the internet.".into()
     } else {
         "The time couldn't be set. Please try again.".into()
     }
@@ -597,17 +597,17 @@ fn clock_error(error: &str) -> String {
 pub fn update_check_error(error: &str) -> String {
     let e = error.to_ascii_lowercase();
     if e.contains("clock") || e.contains("entropy") {
-        "Waiting for the internet time. Try again in a minute."
+        "Waiting for the clock to sync. Try again in a minute."
     } else if e.contains("network_not_online") {
         "No internet connection yet. Try again in a moment."
     } else if e.contains("update_in_progress") {
         "An update check is already running. Try again in a moment."
     } else if e.contains("update_already_pending") {
-        "An update is already waiting to be installed."
+        "An update is ready to install."
     } else if e.contains("timeout") || e.contains("timed out") {
         "The update server took too long. Try again in a moment."
     } else if e.contains("name resolution") || e.contains("errno -3") || e.contains("dns") {
-        "Network connected, but internet name lookup isn't working."
+        reborn_core::platform::WIFI_DNS_HINT
     } else if e.contains("[ssl]") || e.contains("tls") || e.contains("certificate") {
         "Couldn't make a secure connection. Try again in a moment."
     } else if e.contains("http error") {
@@ -632,7 +632,7 @@ pub const UPDATE_RELEASE_CHANGED: &str = "A newer version came out. Nothing was 
 /// The release the page showed was withdrawn after it came out (the signed release index): the page
 /// now offers the release to install instead (Y2Linux 9.3.44).
 pub const UPDATE_RELEASE_WITHDRAWN: &str =
-    "That version was withdrawn. Nothing was downloaded; the page shows the current one.";
+    "This version was withdrawn. Nothing was downloaded. The current version is shown instead.";
 
 /// A failed `update stage` in the owner's words: a Cancel and a release that changed since the
 /// check are not failures (both used to read "Couldn't complete that").
@@ -655,9 +655,9 @@ pub fn friendly_error(error: &str) -> String {
     if e.contains("password") || e.contains("wrong_key") || e.contains("wrong_credentials") {
         "Check the password and try again."
     } else if e.contains("dns") {
-        "Network connected, but internet name lookup isn't working."
+        reborn_core::platform::WIFI_DNS_HINT
     } else if e.contains("dhcp") || e.contains("no_address") {
-        "Connected to Wi-Fi, but couldn't get a network address."
+        reborn_core::platform::WIFI_ADDRESS_HINT
     } else if e.contains("space") || e.contains("reserve") {
         "Not enough free storage. Remove some files using a computer."
     } else if e.contains("signature") || e.contains("hash") || e.contains("manifest") {
@@ -665,7 +665,7 @@ pub fn friendly_error(error: &str) -> String {
     } else if e.contains("kernel") || e.contains("compatib") || e.contains("incompatible") {
         "This needs a system update from a computer."
     } else if e.contains("exactly_one") || e.contains("channel") || e.contains("url") {
-        "Software updates are installed using a computer."
+        "Use a computer to install updates."
     } else if e.contains("clock") || e.contains("tls") || e.contains("network") {
         "Connect to Wi-Fi to check for updates."
     } else if e.contains("update_in_progress") {
@@ -1890,8 +1890,8 @@ mod tests {
             ("repair_needs_charger_or_battery", "charger"),
             ("usb_release_failed", "computer"),
             ("unmount_busy", "Stop the music"),
-            ("card_not_marked_for_repair", "doesn't need"),
-            ("errors_left", "errors are left"),
+            ("card_not_marked_for_repair", "No repairs needed"),
+            ("errors_left", "errors remain"),
             ("repair_timed_out", "too long"),
             ("something_new", "couldn't be repaired"),
         ] {
@@ -2351,8 +2351,8 @@ mod tests {
     #[test]
     fn errors_are_user_language_and_never_echo_service_text() {
         assert!(friendly_error("wrong_key").contains("password"));
-        assert!(friendly_error("dhcp_timeout").contains("network address"));
-        assert!(friendly_error("dns_unavailable").contains("name lookup"));
+        assert!(friendly_error("dhcp_timeout").contains("IP address"));
+        assert!(friendly_error("dns_unavailable").contains("DNS settings"));
         assert!(friendly_error("update_in_progress").contains("already running"));
         let raw = friendly_error("org.bluez.Error.Failed private details");
         assert!(!raw.contains("org.bluez") && !raw.contains("private"));
@@ -2363,15 +2363,15 @@ mod tests {
         // The failure texts `y2-platform update check` prints (Y2Linux `download.rs`).
         // The clock case was seen on the player: Wi-Fi joined, the first NTP sync 30 s later.
         let words = |raw| update_check_error(raw);
-        assert!(words("clock_or_entropy_not_ready_for_TLS").contains("internet time"));
+        assert!(words("clock_or_entropy_not_ready_for_TLS").contains("clock to sync"));
         assert!(words("network_not_online").contains("No internet connection"));
         assert!(words("update_in_progress").contains("already running"));
-        assert!(words("update_already_pending").contains("waiting to be installed"));
+        assert!(words("update_already_pending").contains("ready to install"));
         assert!(words("timed out").contains("took too long"));
         assert!(words("timeout").contains("took too long"));
         assert!(
             words("<urlopen error [Errno -3] Temporary failure in name resolution>")
-                .contains("name lookup")
+                .contains("DNS settings")
         );
         assert!(
             words("[SSL] TLS handshake or certificate check failed (curl 60)")

@@ -187,7 +187,7 @@ fn a_skin_that_kept_reborn_from_starting_says_so_in_the_picker() {
         let rows = ui.rows(&m, &[]);
         rows.into_iter().find(|r| r.key == key).unwrap().secondary
     };
-    assert!(row(&ui, "theme_set:hand").contains("Select to try again"));
+    assert!(row(&ui, "theme_set:hand").contains("Press Select to retry"));
     assert_eq!(row(&ui, "theme_set:mine"), "");
 }
 

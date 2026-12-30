@@ -617,7 +617,7 @@ impl Ui {
             Some(Modal::OutputPicker) => ("Output", "Choose where music plays."),
             Some(Modal::CodecPicker) => (
                 "Bluetooth Codec",
-                "Your headphones use the closest codec they support.",
+                "Your headphones are using the closest supported codec.",
             ),
             Some(Modal::EqBand(index)) => {
                 let defaults = reborn_core::flat_eq_bands();
@@ -632,7 +632,7 @@ impl Ui {
                     .unwrap_or_else(|| "Equalizer".into());
                 return (
                     title,
-                    "Turn the wheel to choose gain. Select applies; Back cancels.".into(),
+                    "Turn the wheel to set gain. Press Select to apply or Back to cancel.".into(),
                 );
             }
             Some(Modal::DateField(field)) => return date_time::picker_copy(field),
@@ -647,11 +647,11 @@ impl Ui {
             }
             Some(Modal::SleepTimer) => (
                 "Sleep Timer",
-                "Turn the wheel to choose. Select starts it; Back cancels.",
+                "Turn the wheel to choose. Press Select to start or Back to cancel.",
             ),
             Some(Modal::BookSpeed) => (
                 "Playback Speed",
-                "Turn the wheel, then Select · Back cancels.",
+                "Turn to choose · Select to confirm · Back to cancel.",
             ),
             Some(Modal::Confirm(action)) => confirm_copy(action),
             Some(Modal::PlaylistPicker) => ("Add to Playlist", "Songs are added at the end."),

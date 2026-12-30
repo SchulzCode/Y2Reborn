@@ -225,7 +225,10 @@ fn a_file_is_deleted_only_after_the_question() {
         Some(Modal::Confirm(ConfirmAction::DeleteFile))
     );
     let (_, body) = ui.modal_copy(&m);
-    assert!(body.starts_with("“Dawn.mp3” is deleted"), "{body}");
+    assert!(
+        body.starts_with("“Dawn.mp3” will be permanently deleted"),
+        "{body}"
+    );
     // The question opens on the answer that changes nothing.
     let first = menu(&ui, &m)[m.navigation.modal_focus].clone();
     assert_eq!(first, "Cancel");
@@ -241,9 +244,9 @@ fn a_file_is_deleted_only_after_the_question() {
 fn unread_files_are_listed_and_can_be_deleted() {
     let mut ui = Ui::default();
     let mut m = model(Screen::SettingsLibrary, "");
-    assert!(!labels(&ui, &m).contains(&"Files Not Read".to_owned()));
+    assert!(!labels(&ui, &m).contains(&"Unreadable Files".to_owned()));
     m.library.unread = vec!["/int/Old/Broken.flac".into()];
-    focus(&ui, &mut m, "Files Not Read");
+    focus(&ui, &mut m, "Unreadable Files");
     ui.model_action(&mut m, Action::Select);
     assert_eq!(m.navigation.filter, list_actions::UNREAD);
     let row = rows(&ui, &m).remove(0);

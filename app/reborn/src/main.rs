@@ -768,9 +768,7 @@ fn refused_card_error(error: &str, sd: reborn_core::platform::SdCard) -> Option<
     }
     match sd {
         SdCard::NeedsRepair => Some("The SD card needs repair. Check it on a computer."),
-        SdCard::CheckTimedOut => {
-            Some("The SD card took too long to check. Remove it and insert it again.")
-        }
+        SdCard::CheckTimedOut => Some("SD card check timed out. Reinsert the card."),
         _ => None,
     }
 }
@@ -778,15 +776,14 @@ fn refused_card_error(error: &str, sd: reborn_core::platform::SdCard) -> Option<
 fn friendly_error(error: &str) -> String {
     let lower = error.to_ascii_lowercase();
     if lower.contains("a2dp peer required") {
-        return "Bluetooth headphones aren't connected. Connect them or choose the headphone jack."
-            .into();
+        return "Connect Bluetooth headphones or switch to the headphone jack.".into();
     }
     if lower.contains("connect bluetooth") || lower.contains("pause music") {
         // Already user language.
         return error.to_owned();
     }
     if lower.contains("source offline") || lower.contains("source unavailable") {
-        return "This song is on storage that isn't available. Reinsert the SD card.".into();
+        return "Reinsert the SD card to play this song.".into();
     }
     if lower.contains("not inserted") {
         return "Insert an SD card first.".into();
@@ -801,7 +798,7 @@ fn friendly_error(error: &str) -> String {
         return "Not ready yet. Try again in a moment.".into();
     }
     if lower.contains("busy") {
-        return "Still working on the last request. Try again in a moment.".into();
+        return "Still finishing the last request. Try again shortly.".into();
     }
     if lower.contains("timeout") {
         return "That took too long. Please try again.".into();
@@ -850,8 +847,8 @@ fn startup_phase(log: &Observer, started: Instant, phase: &str) {
 fn install_refusal(error: &str) -> String {
     use reborn_core::platform::UpdateProblem;
     match client::update_problem(error) {
-        UpdateProblem::NeedsCharge => "Connect the charger or charge to half first".into(),
-        UpdateProblem::NeedsComputer => "This player needs a computer to update".into(),
+        UpdateProblem::NeedsCharge => reborn_ui::UPDATE_CHARGE_HINT.into(),
+        UpdateProblem::NeedsComputer => "Use a computer to update this player".into(),
         UpdateProblem::VerificationFailed => "The update couldn't be verified".into(),
         _ => "The update couldn't start. Nothing was changed.".into(),
     }

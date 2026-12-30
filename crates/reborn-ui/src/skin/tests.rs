@@ -734,7 +734,7 @@ fn the_picker_lists_skins_and_selecting_one_asks_for_it() {
     assert_eq!(rows[2].kind, crate::RowKind::Check(false));
     assert_eq!(rows[3].secondary, "");
     // A skin that can't be used says so, and Select shows the whole reason (Y2Linux #161).
-    assert!(rows[4].enabled && rows[4].secondary.starts_with("Can't be used"));
+    assert!(rows[4].enabled && rows[4].secondary.starts_with("Unavailable · Press Select"));
     m.navigation.focus = 4;
     assert_eq!(
         ui.action(&mut m, &tracks, reborn_core::Action::Select),

@@ -639,7 +639,7 @@ impl Ui {
         }
         if key == "update_now" || key == "update_install" {
             if !update_charge_ok(m) {
-                self.flash("Connect the charger or charge to half first");
+                self.flash(crate::UPDATE_CHARGE_HINT);
                 return Effect::None;
             }
             self.update_run = true;

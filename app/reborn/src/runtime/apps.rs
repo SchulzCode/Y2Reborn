@@ -32,7 +32,7 @@ impl Runtime {
             }
             AppRequest::Open(id) => {
                 if let Some(why) = self.app_taken_back(id) {
-                    return Err(format!("Taken back from the store: {why}"));
+                    return Err(format!("Removed from the store: {why}"));
                 }
             }
             _ => {}

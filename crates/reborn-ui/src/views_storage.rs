@@ -291,9 +291,9 @@ fn missing_note(m: &AppModel, internal: bool) -> &'static str {
     match snapshot.storage.sd {
         SdCard::Error => "Card can't be read",
         SdCard::NeedsRepair => "Needs repair · Check it on a computer",
-        SdCard::CheckTimedOut => "Check took too long · Insert it again",
+        SdCard::CheckTimedOut => "Check timed out · Reinsert the card",
         // Lent to the computer (SD Card as a USB Stick): there, not missing.
-        SdCard::OnComputer => "On the computer · Eject it there",
+        SdCard::OnComputer => "Eject the card on your computer",
         // Not reported by the platform yet: the page's own fact reads the same.
         SdCard::Unknown => "Checking…",
         SdCard::Absent => "No SD card",

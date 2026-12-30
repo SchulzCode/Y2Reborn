@@ -207,7 +207,7 @@ impl Error {
             Self::Offline(_) => "Last.fm can't be reached right now".into(),
             Self::InvalidSession => "Sign in to Last.fm again".into(),
             Self::NotApproved => "Waiting for approval on last.fm".into(),
-            Self::TokenExpired => "That sign-in expired. Try again".into(),
+            Self::TokenExpired => "Sign-in expired. Try again".into(),
             Self::WrongLogin => "Wrong Last.fm username or password".into(),
             Self::Unavailable => "Last.fm is unavailable right now".into(),
             Self::RateLimited => "Last.fm asked to wait a moment".into(),

@@ -95,7 +95,8 @@ impl Runtime {
             return Ok(());
         }
         if self.model.current().is_some_and(|t| t.path == path) {
-            self.ui.flash("It's playing. Play something else first");
+            self.ui
+                .flash("This file is playing. Play something else first.");
             return Ok(());
         }
         if let Err(error) = remove(path) {

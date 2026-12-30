@@ -43,10 +43,10 @@ impl Permission {
 /// "Can play sound and use the internet."
 pub fn may(permissions: &[Permission]) -> String {
     if permissions.contains(&Permission::FullAccess) {
-        return "Has full access: it can change everything on the player.".into();
+        return "Full access. This app can change anything on the player.".into();
     }
     match permissions {
-        [] => "Uses only the screen and the buttons.".into(),
+        [] => "Access limited to the screen and buttons.".into(),
         [one] => format!("Can {}.", one.words()),
         [some @ .., last] => {
             let some: Vec<_> = some.iter().map(|p| p.words()).collect();

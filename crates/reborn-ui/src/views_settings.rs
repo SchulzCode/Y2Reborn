@@ -64,11 +64,11 @@ fn sign_in_code(c: &mut Canvas, ui: &Ui, page: &Page, focus: usize, interactive:
         .clone()
         .or_else(|| crate::qr::encode(url.as_bytes()));
     let lines = [
-        "1  Point your phone's",
-        "   camera at the code.",
+        "1  Scan the code",
+        "   with your phone.",
         "2  Allow Y2Reborn.",
-        "3  This page continues",
-        "   by itself.",
+        "3  Sign-in finishes",
+        "   automatically.",
     ];
     let text = lines.map(|line| (line, Face::R13, color::MUTED));
     code_page(
@@ -673,9 +673,9 @@ fn download_progress(
     // Step 3 is the restart to install (`views_system::installing`). The title names the release
     // (Y2Reborn #192) when it fits.
     let (named, generic) = if verifying {
-        ("Checking", "Checking the Update")
+        ("Verifying", "Verifying update")
     } else {
-        ("Downloading", "Downloading Update")
+        ("Downloading", "Downloading update")
     };
     let title = live
         .and_then(|l| l.release.as_deref())
@@ -732,7 +732,7 @@ fn download_progress(
             }
             let (detail, hint) = if verifying {
                 (
-                    "Making sure the download is complete and genuine.".to_owned(),
+                    crate::pages::VERIFY_DOWNLOAD.to_owned(),
                     l.seconds_left
                         .map(time_left)
                         .unwrap_or_else(|| "This takes a few seconds.".to_owned()),
@@ -877,7 +877,7 @@ fn report_progress(c: &mut Canvas, ui: &Ui, m: &AppModel) {
     }
     let detail = match (step, saving, l.bytes_done, l.bytes_total) {
         (0, ..) => "The player's logs, settings and hardware details.".to_owned(),
-        (1, ..) => "Wi-Fi, Bluetooth, accounts and music names are taken out.".to_owned(),
+        (1, ..) => "Excludes Wi-Fi and Bluetooth details, accounts and music names.".to_owned(),
         (_, Some(_), ..) => "Into the Error Reports folder.".to_owned(),
         (_, None, Some(done), Some(total)) => {
             format!("{} of {} KB", done.div_ceil(1000), total.div_ceil(1000))
@@ -1004,7 +1004,7 @@ fn update(c: &mut Canvas, ui: &Ui, m: &AppModel, page: &Page, focus: usize, inte
 pub(crate) fn internal_note(setup: reborn_core::platform::InternalSetup) -> Option<&'static str> {
     use reborn_core::platform::InternalSetup;
     match setup {
-        InternalSetup::Waiting { .. } => Some("Not set up · Your old files are kept"),
+        InternalSetup::Waiting { .. } => Some("Not set up · Files preserved"),
         InternalSetup::Pending(wait) => Some(pending_note(wait)),
         InternalSetup::Running => Some("Setting up…"),
         _ => None,

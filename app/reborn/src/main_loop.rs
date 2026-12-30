@@ -27,9 +27,9 @@ pub(crate) fn scan_toast(songs: u64, rescanned: u64, asked: bool) -> Option<Stri
         return None;
     }
     Some(match songs {
-        0 => "Scan finished. No music found.".to_owned(),
-        1 => "Scan finished. 1 song in your library.".to_owned(),
-        n => format!("Scan finished. {n} songs in your library."),
+        0 => "Scan complete. No music found.".to_owned(),
+        1 => "Scan complete. 1 song in your library.".to_owned(),
+        n => format!("Scan complete. {n} songs in your library."),
     })
 }
 

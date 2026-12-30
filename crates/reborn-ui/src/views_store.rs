@@ -86,9 +86,9 @@ fn gallery(c: &mut Canvas, ui: &Ui, page: &Page, focus: usize) {
     let hint = page.status.clone().unwrap_or_else(|| {
         let own = ["theme_set:", "theme_set:reborn-light", skin_store::STORE];
         let keys = match row.key.as_str() {
-            key if key == skin_store::STORE => "Select to look",
-            key if own.contains(&key) => "Select to use it",
-            _ => "Select to use it · Hold Select for more",
+            key if key == skin_store::STORE => "Select to browse",
+            key if own.contains(&key) => "Select to apply",
+            _ => "Select to apply · Hold Select for options",
         };
         format!("{keys} · {} of {}", focus + 1, page.rows.len())
     });
@@ -98,7 +98,7 @@ fn gallery(c: &mut Canvas, ui: &Ui, page: &Page, focus: usize) {
 
 fn store_line(ui: &Ui) -> String {
     match ui.store.skins.len() {
-        0 => "More skins, over Wi-Fi".to_owned(),
+        0 => "Download more skins over Wi-Fi".to_owned(),
         n => components::count(n, "skin in the store", "skins in the store"),
     }
 }

@@ -1997,7 +1997,7 @@ fn settings_has_nine_places_and_each_setting_has_one_home() {
 
     // Home & Lists: what Home shows and how the lists read.
     select_key(&mut ui, &mut m, "customize:browsing");
-    assert!(hint(&ui, &m).starts_with("Which places Home shows"));
+    assert!(hint(&ui, &m).starts_with("Choose and reorder items on Home"));
     assert_eq!(
         (m.screen, m.navigation.filter.as_str()),
         (Screen::Customize, "browsing")
@@ -2029,7 +2029,7 @@ fn settings_has_nine_places_and_each_setting_has_one_home() {
         select_key(&mut ui, &mut m, "album_order"),
         Effect::SetAlbumOrder(reborn_core::AlbumOrder::Artist)
     );
-    assert!(hint(&ui, &m).contains("each artist's albums together"));
+    assert!(hint(&ui, &m).contains("group them by artist"));
     ui.model_action(&mut m, Action::Back);
     assert_eq!(m.navigation.filter, "browsing");
     assert_eq!(row(&ui, &m, "artists_list").secondary, "All Artists");
@@ -2086,7 +2086,7 @@ fn settings_has_nine_places_and_each_setting_has_one_home() {
     );
     assert_eq!(row(&ui, &m, "letters_stay").secondary, "0.7 s");
     m.navigation.focus = 1;
-    assert!(hint(&ui, &m).contains("letter stays"));
+    assert!(hint(&ui, &m).contains("keep browsing by letter"));
     ui.model_action(&mut m, Action::Select);
     for _ in 0..2 {
         // The runtime applies the effect; the card follows the saved setting.
@@ -2118,7 +2118,7 @@ fn settings_has_nine_places_and_each_setting_has_one_home() {
     assert_eq!(m.navigation.focus, 1);
     assert_eq!(labels(&ui, &m), ["Off", "Menus Only", "Everywhere"]);
     assert_eq!(row(&ui, &m, "set:wrap_around:1").kind, RowKind::Check(true));
-    assert!(hint(&ui, &m).contains("library stops at its ends"));
+    assert!(hint(&ui, &m).contains("Wrap around in Home, Music and Settings only"));
     assert_eq!(
         select_key(&mut ui, &mut m, "set:wrap_around:2"),
         Effect::SetWrapAround(WrapAround::Everywhere)
@@ -2342,7 +2342,7 @@ fn a_layout_that_locks_people_out_is_not_saved() {
     assert_eq!(select_key(&mut ui, &mut m, "btn_save"), Effect::None);
     assert!(m.navigation.modal.is_none());
     assert!(
-        hint(&ui, &m).contains("Nothing goes back"),
+        hint(&ui, &m).contains("Assign Back to a button"),
         "{}",
         hint(&ui, &m)
     );
@@ -2687,9 +2687,9 @@ fn a_search_says_which_name_a_car_finds() {
     let mut ui = radios();
     ui.bluetooth.scan = reborn_core::RadioScan::Scanning;
     let m = app(Screen::Bluetooth);
-    assert!(hint(&ui, &m).contains("as “Y2Linux” for 2 minutes"));
+    assert!(hint(&ui, &m).contains("2 minutes, your car can find this player as “Y2Linux”"));
     ui.bluetooth.name = Some("Kitchen Y2".into());
-    assert!(hint(&ui, &m).contains("as “Kitchen Y2” for 2 minutes"));
+    assert!(hint(&ui, &m).contains("2 minutes, your car can find this player as “Kitchen Y2”"));
 }
 
 #[test]
@@ -2902,8 +2902,8 @@ fn wifi_off_absent_and_failed_states_offer_one_useful_action() {
     assert_eq!(page.rows[1].secondary, "Couldn't Connect");
 
     for (problem, words) in [
-        (WifiProblem::NoAddress, "couldn't get a network address"),
-        (WifiProblem::NoInternetNames, "name lookup"),
+        (WifiProblem::NoAddress, "didn't assign an IP address"),
+        (WifiProblem::NoInternetNames, "DNS settings"),
         (WifiProblem::NetworkNotFound, "Network not found"),
     ] {
         ui.wifi.problem = Some(problem);
@@ -3102,15 +3102,12 @@ fn full_system_update_wording_and_versions() {
         ..Default::default()
     };
     let page = pages::page(&ui, &m, &m.library.tracks);
-    assert!(page.hero.unwrap().body.contains("restarts"));
+    assert!(page.hero.unwrap().body.contains("restart"));
     // The page names the version downloaded (Y2Reborn #192).
     m.platform.snapshot.update.queued_version = Some("1.0.0-beta.9.3.43".into());
     let page = pages::page(&ui, &m, &m.library.tracks);
     let body = page.hero.unwrap().body;
-    assert!(
-        body.contains("Version 1.0 Beta 9.3.43 is downloaded"),
-        "{body}"
-    );
+    assert!(body.contains("Version 1.0 Beta 9.3.43 is ready"), "{body}");
     // One step (Beta 7.1): no second confirmation.
     assert!(page
         .rows
@@ -3165,7 +3162,7 @@ fn full_system_update_wording_and_versions() {
     // Before the first live record (the platform writes it from the first bytes on).
     assert_eq!(
         pages::page(&ui, &m, &m.library.tracks).hero.unwrap().title,
-        "Downloading Update…"
+        "Downloading update…"
     );
     assert_eq!(pages::update_summary(&m), "Downloading…");
     assert_eq!(
@@ -3492,22 +3489,22 @@ fn storage_draws_its_warning_and_what_it_is_still_checking() {
         (
             VolumeState::AlmostFull,
             "Storage Almost Full",
-            "Remove some music",
+            "remove some music",
         ),
         (
             VolumeState::LowSpace,
             "Storage Running Low",
-            "when convenient",
+            "free up space",
         ),
         (
             VolumeState::ReadOnly,
             "Storage Problem",
-            "Internal storage can't be written",
+            "Can't save to internal storage",
         ),
         (
             VolumeState::Error,
             "Storage Problem",
-            "Internal storage can't be written",
+            "Can't save to internal storage",
         ),
     ] {
         m.platform.snapshot.storage.internal.state = state;
@@ -3553,10 +3550,10 @@ fn storage_battery_and_pc_transfer_present_user_states() {
     // Lent to the computer as a USB stick: there, not missing.
     m.platform.snapshot.storage.sd = SdCard::OnComputer;
     let text = visible_text(&ui, &m);
-    assert!(text.contains("On the computer · Eject it there") && !text.contains("No SD card"));
+    assert!(text.contains("Eject the card on your computer") && !text.contains("No SD card"));
     let drawn = drawn_text(&ui.draw(&m, &m.library.tracks.clone(), false));
     assert!(
-        drawn.contains("On the computer") && !drawn.contains("No SD card"),
+        drawn.contains("Eject the card on your computer") && !drawn.contains("No SD card"),
         "{drawn}"
     );
 
@@ -3565,7 +3562,7 @@ fn storage_battery_and_pc_transfer_present_user_states() {
     assert!(visible_text(&ui, &m).contains("Battery Critically Low"));
 
     let mut m = app(Screen::PcTransfer);
-    assert!(visible_text(&ui, &m).contains("Connect Y2 to a computer"));
+    assert!(visible_text(&ui, &m).contains("Connect the player to a computer"));
     m.platform.snapshot.usb = UsbTransfer::Ready;
     assert!(visible_text(&ui, &m).contains("USB File Transfer"));
     m.platform.snapshot.usb = UsbTransfer::Copying;
@@ -3573,7 +3570,7 @@ fn storage_battery_and_pc_transfer_present_user_states() {
     m.platform.snapshot.usb = UsbTransfer::Developer;
     assert!(visible_text(&ui, &m).contains("Advanced USB Transfer"));
     m.platform.snapshot.usb = UsbTransfer::Error;
-    assert!(visible_text(&ui, &m).contains("Reconnect the USB cable"));
+    assert!(visible_text(&ui, &m).contains("reconnect the USB cable"));
 }
 
 #[test]
@@ -3693,8 +3690,8 @@ fn sleep_and_screen_off_are_distinct_product_actions_with_recoverable_refusal() 
     );
     m.platform.snapshot.sleep.phase = SleepPhase::SleepRefused;
     for (problem, wording) in [
-        (SleepProblem::QualificationPending, "turned off the screen"),
-        (SleepProblem::ChargerActive, "charger disconnected"),
+        (SleepProblem::QualificationPending, "screen is off"),
+        (SleepProblem::ChargerActive, "Unplug the charger"),
         (SleepProblem::PlaybackActive, "Pause music"),
     ] {
         m.platform.snapshot.sleep.problem = Some(problem);
@@ -4310,7 +4307,7 @@ fn update_download_and_scanning_show_a_sweeping_ring_without_a_made_up_percentag
     let text = drawn_text(&ui.draw(&m, &m.library.tracks, false));
     assert!(ui.animating(), "its frame shows the sweep");
     assert!(
-        text.contains("Downloading Update") && text.contains("Connecting") && !text.contains('%'),
+        text.contains("Downloading update") && text.contains("Connecting") && !text.contains('%'),
         "{text}"
     );
     // OTA-48: with the platform's live record, real numbers.
@@ -4346,7 +4343,7 @@ fn update_download_and_scanning_show_a_sweeping_ring_without_a_made_up_percentag
     m.library.scanning = true;
     ui.observe(&m);
     assert!(ui.animating());
-    assert!(drawn_text(&ui.draw(&m, &[], false)).contains("Finding Your Music"));
+    assert!(drawn_text(&ui.draw(&m, &[], false)).contains("Scanning for music"));
     m.library.scanning = false;
     m.platform.snapshot.update.phase = UpdatePhase::UpToDate;
     ui.observe(&m);
@@ -6448,7 +6445,7 @@ fn songs_in_a_playlist_are_not_added_twice_and_a_playlist_can_be_cleared() {
         },
         other => panic!("{other:?}"),
     }
-    assert_eq!(ui.notice, "1 added to Road Trip, 2 already in it");
+    assert_eq!(ui.notice, "1 added to Road Trip · 2 already there");
     assert_eq!(pick(&mut ui, &mut m, vec![1]), Effect::None);
     assert_eq!(ui.notice, "Already in Road Trip");
     // Clear Playlist on Favorites: the question, then the edit.
@@ -6925,7 +6922,7 @@ fn the_sd_card_as_a_usb_drive_is_a_switch_on_storage_where_the_platform_has_it()
     m.platform.snapshot.sd_disk = Some(false);
     assert_eq!(
         toggle(&ui, &m),
-        Some(("SD Card as a USB Stick".into(), RowKind::Toggle(false)))
+        Some(("Use SD card as a USB drive".into(), RowKind::Toggle(false)))
     );
     assert_eq!(
         select_key(&mut ui, &mut m, "sd_disk"),
@@ -6938,7 +6935,7 @@ fn the_sd_card_as_a_usb_drive_is_a_switch_on_storage_where_the_platform_has_it()
     );
     // While the computer has it, Storage says where it is.
     m.platform.snapshot.storage.sd = SdCard::OnComputer;
-    assert!(visible_text(&ui, &m).contains("On the computer"));
+    assert!(visible_text(&ui, &m).contains("Eject the card on your computer"));
 }
 
 #[test]
@@ -6971,15 +6968,15 @@ fn internal_storage_setup_is_offered_only_for_a_waiting_old_library_and_confirme
         Effect::None
     );
     let (title, body) = ui.modal_copy(&m);
-    assert_eq!(title, "Set Up Internal Storage?");
-    assert!(body.contains("erased") && body.contains("Old Storage") && body.contains("restarts"));
+    assert_eq!(title, "Erase internal storage?");
+    assert!(body.contains("erased") && body.contains("Old Storage") && body.contains("restart"));
     assert!(crate::confirm_is_danger(ConfirmAction::Platform(
         PlatformTask::InternalStorageSetup
     )));
     assert!(!crate::confirm_is_danger(ConfirmAction::Platform(
         PlatformTask::StorageBenchmark
     )));
-    // Cancel has the focus; Set Up Now runs the platform task.
+    // Cancel has the focus; Erase and Set Up runs the platform task.
     assert_eq!(m.navigation.modal_focus, 0);
     ui.model_action(&mut m, Action::WheelClockwise(1));
     assert_eq!(
@@ -7018,12 +7015,12 @@ fn a_card_with_errors_plays_and_offers_a_confirmed_repair() {
         Effect::None
     );
     let (title, body) = ui.modal_copy(&m);
-    assert_eq!(title, "Repair SD Card?");
-    assert!(body.contains("shortened or removed") && body.contains("30 %"));
+    assert_eq!(title, "Repair the SD card?");
+    assert!(body.contains("shorten or remove damaged files") && body.contains("30%"));
     assert!(crate::confirm_is_danger(ConfirmAction::Platform(
         PlatformTask::SdRepair
     )));
-    // Cancel has the focus; Repair runs the platform task.
+    // Cancel has the focus; Repair Card runs the platform task.
     assert_eq!(m.navigation.modal_focus, 0);
     ui.model_action(&mut m, Action::WheelClockwise(1));
     assert_eq!(
@@ -7081,7 +7078,7 @@ fn holding_select_on_the_install_id_shows_it_large() {
     assert_eq!(m.navigation.modal, None, "no new-ID question");
     let text = drawn_text(&ui.draw(&m, &m.library.tracks, false));
     assert!(
-        text.contains("DA2C48EA") && text.contains("report a problem"),
+        text.contains("DA2C48EA") && text.contains("reporting a problem"),
         "{text}"
     );
     ui.model_action(&mut m, Action::Back);
@@ -7093,7 +7090,7 @@ fn holding_select_on_the_install_id_shows_it_large() {
 fn error_reports_page_switches_sends_and_names_the_last_report() {
     use reborn_core::platform::{ReportLast, ReportState};
     let mut ui = radios();
-    // About & Updates names the state; an older platform has no row.
+    // System names the state; an older platform has no row.
     let mut m = app(Screen::Update);
     m.platform.snapshot.observed = true;
     let labels = |ui: &Ui, m: &AppModel| -> Vec<String> {
@@ -7126,7 +7123,7 @@ fn error_reports_page_switches_sends_and_names_the_last_report() {
             .enabled
     );
     assert!(!rows.iter().any(|r| r.label == "Install ID"));
-    assert!(visible_text(&ui, &m).contains("nothing is collected or sent"));
+    assert!(visible_text(&ui, &m).contains("No reports are collected or sent"));
     assert_eq!(
         select_key(&mut ui, &mut m, "report_toggle"),
         Effect::Platform(PlatformTask::ReportEnable(true))
@@ -7161,7 +7158,9 @@ fn error_reports_page_switches_sends_and_names_the_last_report() {
     assert_eq!(select_key(&mut ui, &mut m, "report_info"), Effect::None);
     let text = visible_text(&ui, &m);
     assert!(
-        text.contains("Never your music") && text.contains("kept 180 days") && !text.contains('…')
+        text.contains("Reports exclude music")
+            && text.contains("kept for 180 days")
+            && !text.contains('…')
     );
     m.navigation.filter.clear();
     // A new ID is confirmed first.
@@ -7188,7 +7187,7 @@ fn error_reports_page_switches_sends_and_names_the_last_report() {
     );
     assert_eq!(m.screen, Screen::ErrorReports);
     m.platform.busy = Some(PlatformTask::ReportSend);
-    assert!(visible_text(&ui, &m).contains("Preparing the Report"));
+    assert!(visible_text(&ui, &m).contains("Preparing report"));
     assert!(ui.rows(&m, &m.library.tracks).is_empty());
     m.platform.busy = None;
     // What became of the last report, in the uploader's words.
@@ -7219,7 +7218,7 @@ fn without_an_uploader_reports_are_saved_to_the_chosen_storage() {
         destinations: vec![ReportDestination::Internal, ReportDestination::Sd],
         ..Default::default()
     });
-    // No upload: no On/Off on About & Updates, no switch, no Send Report Now.
+    // No upload: no On/Off on System, no switch, no Send Report Now.
     let row = ui
         .rows(&m, &m.library.tracks)
         .into_iter()
@@ -7233,10 +7232,10 @@ fn without_an_uploader_reports_are_saved_to_the_chosen_storage() {
         .map(|r| r.label)
         .collect();
     assert_eq!(labels, ["Save Report", "What Is Saved"]);
-    assert!(visible_text(&ui, &m).contains("for you to send"));
+    assert!(visible_text(&ui, &m).contains("to share later"));
     assert_eq!(select_key(&mut ui, &mut m, "report_info"), Effect::None);
     let text = visible_text(&ui, &m);
-    assert!(text.contains("Attach the file") && !text.contains("Wi-Fi, kept"));
+    assert!(text.contains("Attach the file") && !text.contains("180 days"));
     ui.model_action(&mut m, Action::Back);
     // Save Report: where (no topic: a saved report has everything), then back
     // on the page itself.
@@ -7260,7 +7259,7 @@ fn without_an_uploader_reports_are_saved_to_the_chosen_storage() {
         (Screen::ErrorReports, "")
     );
     m.platform.busy = Some(PlatformTask::ReportSave(ReportDestination::Sd));
-    assert!(visible_text(&ui, &m).contains("Preparing the Report"));
+    assert!(visible_text(&ui, &m).contains("Preparing report"));
     m.platform.busy = None;
     m.platform.snapshot.reports = Some(ReportState {
         destinations: vec![ReportDestination::Internal],
@@ -7272,8 +7271,8 @@ fn without_an_uploader_reports_are_saved_to_the_chosen_storage() {
         }),
         ..Default::default()
     });
-    assert!(visible_text(&ui, &m).contains("saved to SD Card"));
-    // Back leaves the page for About & Updates, not the pickers.
+    assert!(visible_text(&ui, &m).contains("saved in the Error Reports folder on SD Card"));
+    // Back leaves the page for System, not the pickers.
     ui.model_action(&mut m, Action::Back);
     assert_eq!(m.screen, Screen::Update);
     // Nothing writable: the picker says so.
@@ -7293,7 +7292,7 @@ fn the_error_report_question_records_no_as_well_as_yes() {
         let rows = ui.modal_rows_public(&m, &[]);
         let labels: Vec<_> = rows.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(labels, ["No Thanks", "Send Reports"]);
-        assert!(ui.modal_copy(&m).0.contains("Help Improve Y2Linux"));
+        assert!(ui.modal_copy(&m).0.contains("Send error reports?"));
         for _ in 0..step {
             ui.model_action(&mut m, Action::WheelClockwise(1));
         }
@@ -10335,4 +10334,42 @@ fn favorites_rows_carry_a_heart() {
         Some(Icon::Heart)
     );
     assert_eq!(favorite_icon("play_next", "Play Next"), None);
+}
+
+/// Match components::dialog. Asking for an extra line detects a clipped warning.
+#[test]
+fn confirmation_copy_fits_the_dialog() {
+    use crate::text::{self, Face};
+    for action in [
+        ConfirmAction::DeleteFile,
+        ConfirmAction::DeletePlaylist,
+        ConfirmAction::ClearPlaylist,
+        ConfirmAction::ClearQueue,
+        ConfirmAction::RebuildLibrary,
+        ConfirmAction::ForgetBluetooth,
+        ConfirmAction::ForgetWifi,
+        ConfirmAction::ForgetAllWifi,
+        ConfirmAction::ForgetAllBluetooth,
+        ConfirmAction::ResetSettings,
+        ConfirmAction::ClearCache,
+        ConfirmAction::PowerOff,
+        ConfirmAction::Reboot,
+        ConfirmAction::Platform(PlatformTask::UpdateApply),
+        ConfirmAction::Platform(PlatformTask::UpdateCancel),
+        ConfirmAction::Platform(PlatformTask::UpdateRollback),
+        ConfirmAction::Platform(PlatformTask::InternalStorageSetup),
+        ConfirmAction::Platform(PlatformTask::SdRepair),
+        ConfirmAction::Platform(PlatformTask::ReportNewId),
+        ConfirmAction::ReportsQuestion,
+        ConfirmAction::KeepButtons,
+        ConfirmAction::LoudVolume,
+        ConfirmAction::Platform(PlatformTask::StorageBenchmark),
+    ] {
+        let (title, body) = confirm_copy(action);
+        assert!(text::width(Face::S17, title) <= 300., "{title}");
+        assert!(
+            text::wrap(Face::R13, body, 300., 5).len() <= 4,
+            "{title} {body}"
+        );
+    }
 }

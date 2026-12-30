@@ -183,7 +183,7 @@ pub(crate) fn draw(c: &mut Canvas, ui: &Ui, model: &AppModel) {
             State::Failed(reason) if same => ("Unable to read lyrics", reason.as_str()),
             _ => (
                 "No lyrics found",
-                "Add an .lrc file beside your song, or lyrics to its tags, to see them here.",
+                "Add lyrics to the song's tags or put an .lrc file next to the song.",
             ),
         };
         c.text_center(240., 164., title, Face::S25, color::TEXT);
@@ -211,11 +211,11 @@ pub(crate) fn draw(c: &mut Canvas, ui: &Ui, model: &AppModel) {
     let hint = if view.prepared(model).is_none() {
         "Back · Now Playing"
     } else if view.prepared(model).is_some_and(|p| !p.document.synced) {
-        "Wheel · Browse lyrics"
+        "Wheel · Scroll"
     } else if view.manual.get().is_some() {
-        "Browsing · Centre to follow"
+        "Select to follow lyrics"
     } else {
-        "Wheel · Browse lyrics     Centre · Follow"
+        "Wheel · Scroll     Select · Follow"
     };
     c.text_center(240., 348., hint, Face::R11, color::MUTED);
 }

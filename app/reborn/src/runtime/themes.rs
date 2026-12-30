@@ -66,7 +66,7 @@ impl Runtime {
             );
             return self
                 .ui
-                .flash("Your skin kept Reborn from starting. Choose it again to try it.");
+                .flash("Reborn couldn't start with this skin. Select it again to retry.");
         }
         self.skin_on_trial = true;
         self.use_saved_skin(&id);
