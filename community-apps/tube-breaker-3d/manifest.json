@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "tube-breaker-3d",
+  "name": "Tube Breaker 3D",
+  "version": "1.3.5",
+  "api": 2,
+  "role": "app",
+  "exec": "tube-breaker-3d",
+  "description": "Infinite 3D tunnel bottle breaker with level select and synth sound effects.",
+  "permissions": ["sound"]
+}
