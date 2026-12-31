@@ -1,0 +1,53 @@
+wait 1500
+shot 1-home
+wheel 1
+wait 600
+shot 2-home-albums
+select
+wait 900
+shot 3-flow
+wheel 2
+wait 900
+shot 4-flow-turned
+select
+wait 700
+shot 5-album
+back
+back
+wheel -1
+select
+wait 600
+shot 6-recent
+wheel 4
+wait 500
+shot 6b-recent-scrolled
+select
+wait 600
+shot 7-song
+back
+back
+wheel 2
+select
+wait 600
+shot 8-artists
+select
+wait 600
+shot 9-artist
+back
+back
+wheel 2
+select
+wait 700
+shot 10-stats
+wheel 1
+wait 700
+shot 11-days
+wheel 1
+wait 700
+shot 12-hours
+back
+wheel 1
+select
+wait 500
+shot 13-settings
+end
