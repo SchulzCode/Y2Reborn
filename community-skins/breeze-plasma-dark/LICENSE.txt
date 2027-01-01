@@ -15,8 +15,18 @@ Based on the KDE Breeze Dark colour scheme from the KDE Breeze project
 
 Icons
 -----
-All icons are Reborn's own.  The only picture, images/tick.png, is an
-invisible two-frame picture made for this skin (CC0).
+All icons are Reborn's own.  images/tick.png is an invisible two-frame
+picture made for this skin (CC0).
+
+VU meter
+--------
+images/meter_off.png and images/meter_on.png are adapted from the meter
+textures of the CoverGlow skin for Y2Reborn by Frostie6ix and Codex
+(https://github.com/SchulzCode/Y2Reborn/tree/main/community-skins/coverglow),
+licensed CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changes: the block pattern is the same, cut to 24 blocks, and recoloured to
+the Breeze colours: #31363B for the off blocks, and #27AE60 green, #FDBD3F
+yellow and #DA4453 red for the lit blocks (18, 3 and 3 blocks).
 
 Fonts
 -----
