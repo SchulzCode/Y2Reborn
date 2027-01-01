@@ -2,7 +2,7 @@
 //! cover lends the UI (`accent`), library thumbnails and rounded artwork corners.
 use reborn_graphics::THUMB_SIZE;
 
-pub use crate::accent::accent_from_rgba;
+pub use crate::accent::{accent_from_rgba, second_from_rgba};
 
 /// Corner radius as a fraction of the picture's edge, baked into the pixels.
 const CORNER: f32 = 0.085;

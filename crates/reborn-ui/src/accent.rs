@@ -7,6 +7,9 @@
 //!
 //! That accent is light enough for text. Behind the built-in dark look's Home and Now Playing goes
 //! a backdrop instead: the same hue, as dark as `MUTED` text needs.
+//!
+//! The marker beside Home's chosen row takes the cover's second colour: another hue of the
+//! picture, or the accent again when it has one hue or none.
 use crate::theme::color;
 
 /// The accent of a cover with no colour in it.
@@ -25,6 +28,14 @@ const SIGNATURE_SHARE: f32 = 0.01;
 const SIGNATURE_SATURATION: f32 = 0.5;
 const SIGNATURE_VALUE: f32 = 0.35;
 const HUES: usize = 12;
+/// A second colour is a vivid area of at least `SIGNATURE_SHARE` of the picture (a dark cover has
+/// little colour in all) and at least this far from the accent on the colour wheel, in degrees.
+const SECOND_DISTANCE: f32 = 45.;
+/// It is a small shape, so it starts lighter than the accent.
+const SECOND_LIGHTNESS_FLOOR: f32 = 0.65;
+/// Candidates are ranked as Android's Palette ranks a light vibrant colour: lightness near this
+/// counts most, then saturation and area.
+const SECOND_TARGET_LIGHTNESS: f32 = 0.74;
 /// An accent starts at this lightness and is raised until text in it reads on the background.
 const LIGHTNESS_FLOOR: f32 = 0.55;
 const MIN_CONTRAST: f32 = 4.5;
@@ -61,17 +72,68 @@ struct Swatch {
 
 /// Accent colour for an RGBA cover. Opaque pixels only; none or nothing but grey gives `NEUTRAL`.
 pub fn accent_from_rgba(pixels: &[u8]) -> u32 {
-    let samples: Vec<[u8; 3]> = pixels
+    let samples = samples(pixels);
+    dominant(&median_cut(&samples))
+        .or_else(|| signature(&samples))
+        .map_or(NEUTRAL, |rgb| readable(rgb, LIGHTNESS_FLOOR))
+}
+
+/// The cover's other colour, to go with `accent`: a light, vivid area of a clearly different
+/// hue. A cover of one colour, or of none, gives `accent` back.
+pub fn second_from_rgba(pixels: &[u8], accent: u32) -> u32 {
+    if accent == NEUTRAL {
+        return accent;
+    }
+    let samples = samples(pixels);
+    let first = hsl(unpack(accent).map(f32::from)).0;
+    let least = samples.len() as f32 * SIGNATURE_SHARE;
+    let far = vivid_hues(&samples).map(|(count, mean)| {
+        let apart = hue_distance(hsl(mean).0, first) >= SECOND_DISTANCE;
+        (if apart { count } else { 0 }, mean)
+    });
+    // A hue on the border of two parts of the wheel would count half in each, so each pair of
+    // neighbours is a candidate.
+    let candidates: Vec<(usize, [f32; 3])> = (0..HUES)
+        .map(|i| merged(far[i], far[(i + 1) % HUES]))
+        .filter(|&(count, _)| count > 0 && count as f32 >= least)
+        .collect();
+    let largest = candidates.iter().map(|c| c.0).max().unwrap_or(1) as f32;
+    let score = |&(count, mean): &(usize, [f32; 3])| {
+        let (_, saturation, lightness) = hsl(mean);
+        0.24 * saturation
+            + 0.52 * (1. - (lightness - SECOND_TARGET_LIGHTNESS).abs())
+            + 0.24 * count as f32 / largest
+    };
+    candidates
+        .iter()
+        .max_by(|a, b| score(a).total_cmp(&score(b)))
+        .map_or(accent, |&(_, mean)| readable(mean, SECOND_LIGHTNESS_FLOOR))
+}
+
+/// Two areas as one: their sizes added, their colours averaged by size.
+fn merged(a: (usize, [f32; 3]), b: (usize, [f32; 3])) -> (usize, [f32; 3]) {
+    let count = a.0 + b.0;
+    let mean =
+        std::array::from_fn(|i| (a.1[i] * a.0 as f32 + b.1[i] * b.0 as f32) / count.max(1) as f32);
+    (count, mean)
+}
+
+/// Every `STEP`th opaque pixel.
+fn samples(pixels: &[u8]) -> Vec<[u8; 3]> {
+    pixels
         .as_chunks::<4>()
         .0
         .iter()
         .step_by(STEP)
         .filter(|p| p[3] >= 128)
         .map(|p| [p[0], p[1], p[2]])
-        .collect();
-    dominant(&median_cut(&samples))
-        .or_else(|| signature(&samples))
-        .map_or(NEUTRAL, readable)
+        .collect()
+}
+
+/// The angle between two hues, in degrees.
+fn hue_distance(a: f32, b: f32) -> f32 {
+    let d = (a - b).rem_euclid(360.);
+    d.min(360. - d)
 }
 
 /// A box of the cut: samples and the channel they differ most in (found once, when it is made).
@@ -188,8 +250,20 @@ fn dominant(swatches: &[Swatch]) -> Option<[f32; 3]> {
 
 /// The mean colour of the most common vivid hue, when it covers `SIGNATURE_SHARE` of the picture.
 fn signature(samples: &[[u8; 3]]) -> Option<[f32; 3]> {
-    let mut count = [0usize; HUES];
-    let mut sum = [[0f32; 3]; HUES];
+    let hues = vivid_hues(samples);
+    let mut best = hues[0];
+    for hue in hues {
+        if hue.0 > best.0 {
+            best = hue;
+        }
+    }
+    let (n, mean) = best;
+    (n > 0 && n as f32 >= samples.len() as f32 * SIGNATURE_SHARE).then_some(mean)
+}
+
+/// The vivid samples (HSV) by hue, in `HUES` equal parts of the wheel: how many, and their mean.
+fn vivid_hues(samples: &[[u8; 3]]) -> [(usize, [f32; 3]); HUES] {
+    let mut hues = [(0usize, [0f32; 3]); HUES];
     for p in samples {
         let rgb = p.map(f32::from);
         let max = rgb[0].max(rgb[1]).max(rgb[2]);
@@ -199,29 +273,21 @@ fn signature(samples: &[[u8; 3]]) -> Option<[f32; 3]> {
             continue;
         }
         let hue = hue_of(rgb[0], rgb[1], rgb[2], max, min);
-        let bucket = (hue / 360. * HUES as f32) as usize % HUES;
-        count[bucket] += 1;
-        for (s, c) in sum[bucket].iter_mut().zip(rgb) {
+        let (count, sum) = &mut hues[(hue / 360. * HUES as f32) as usize % HUES];
+        *count += 1;
+        for (s, c) in sum.iter_mut().zip(rgb) {
             *s += c;
         }
     }
-    let mut best = 0;
-    for (i, n) in count.iter().enumerate() {
-        if *n > count[best] {
-            best = i;
-        }
-    }
-    let n = count[best];
-    (n > 0 && n as f32 >= samples.len() as f32 * SIGNATURE_SHARE)
-        .then(|| sum[best].map(|s| s / n as f32))
+    hues.map(|(count, sum)| (count, sum.map(|s| s / count.max(1) as f32)))
 }
 
-/// The colour with its hue and saturation kept and its lightness raised to `LIGHTNESS_FLOOR`, and
+/// The colour with its hue and saturation kept and its lightness raised to `floor`, and
 /// further until it has `MIN_CONTRAST` on the background. It is never made more vivid.
-fn readable(rgb: [f32; 3]) -> u32 {
+fn readable(rgb: [f32; 3], floor: f32) -> u32 {
     let (hue, saturation, lightness) = hsl(rgb);
     let background = unpack(color::BG);
-    let mut lightness = lightness.max(LIGHTNESS_FLOOR);
+    let mut lightness = lightness.max(floor);
     loop {
         let out = from_hsl(hue, saturation, lightness);
         if lightness >= 1. || contrast(out, background) >= MIN_CONTRAST {
@@ -505,6 +571,73 @@ mod tests {
             let ratio = contrast(rgb(ink), ground);
             assert!(ratio >= MIN_CONTRAST - 0.1, "{ratio} for {accent:08x}");
         }
+    }
+
+    fn second(cover: &[u8]) -> u32 {
+        second_from_rgba(cover, accent_from_rgba(cover))
+    }
+
+    #[test]
+    fn a_second_hue_of_some_size_is_the_second_colour() {
+        // Blue sky over a smaller orange band.
+        let cover = picture(|_, y| {
+            if y < 130 {
+                [40, 100, 220]
+            } else {
+                [210, 100, 30]
+            }
+        });
+        let [r, g, b] = rgb(second(&cover));
+        assert!(r > g && g > b, "orange: {:08x}", second(&cover));
+        let ratio = contrast([r, g, b], unpack(color::BG));
+        assert!(ratio >= MIN_CONTRAST, "{ratio}");
+    }
+
+    #[test]
+    fn a_small_bright_colour_on_a_dark_cover_beats_a_larger_dim_one() {
+        // Black ground; magenta lettering, some violet and less of a bright orange.
+        let cover = picture(|_, y| match y {
+            0..16 => [216, 30, 178],
+            16..20 => [93, 61, 175],
+            20..22 => [252, 136, 100],
+            _ => [8, 6, 12],
+        });
+        let [r, g, b] = rgb(second(&cover));
+        assert!(r > g && g > b, "orange: {:08x}", second(&cover));
+    }
+
+    #[test]
+    fn one_hue_a_speck_or_grey_keeps_the_accent() {
+        let shades = picture(|x, _| {
+            if x < 100 {
+                [40, 100, 220]
+            } else {
+                [20, 60, 150]
+            }
+        });
+        // Orange on 0.6 % of the picture.
+        let speck = picture(|_, y| {
+            if y < 159 {
+                [40, 100, 220]
+            } else {
+                [210, 100, 30]
+            }
+        });
+        for cover in [shades, speck, flat(110, 112, 114)] {
+            assert_eq!(second(&cover), accent_from_rgba(&cover));
+        }
+    }
+
+    #[test]
+    fn a_second_hue_on_the_border_of_two_parts_of_the_wheel_counts_whole() {
+        // Blue, and red lettering of hue 355 and 5: each alone is under 1 %.
+        let cover = picture(|_, y| match y {
+            0 => [220, 30, 46],
+            1 => [220, 46, 30],
+            _ => [40, 100, 220],
+        });
+        let [r, g, b] = rgb(second(&cover));
+        assert!(r > g && r > b, "red: {:08x}", second(&cover));
     }
 
     #[test]

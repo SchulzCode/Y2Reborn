@@ -34,8 +34,8 @@ pub fn home(
     has_art: bool,
     interactive: bool,
 ) {
-    // The cover card is the one place outside Now Playing that wears the
-    // cover's colour.
+    // Outside Now Playing the cover's colours are on the cover card and the
+    // marker beside the menu only.
     let cover = ui.cover_accent();
     let current = m.current();
     if let Some(t) = current {
@@ -125,7 +125,9 @@ pub fn home(
         recently_added(c, ui, tracks);
     }
     components::home_bar(c, ui, m);
-    home_menu(c, ui, m, tracks, interactive);
+    // The marker takes a cover's colour only with that cover on screen.
+    let marker = ui.marker_accent(has_art && current.is_some());
+    home_menu(c, ui, m, tracks, marker, interactive);
 }
 
 /// Home's rows: a fixed pitch, so choosing a row moves none of the others, and
@@ -140,7 +142,14 @@ const HOME_MENU_W: f32 = 262.;
 /// pace of scrolling (tried against 125 ms on the player, calm looked better).
 const EXPAND_RATE: f32 = crate::motion::CALM;
 
-fn home_menu(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactive: bool) {
+fn home_menu(
+    c: &mut Canvas,
+    ui: &Ui,
+    m: &AppModel,
+    tracks: &[Track],
+    marker: u32,
+    interactive: bool,
+) {
     let rows = ui.rows(m, tracks);
     let count = rows.len();
     let focus = m.navigation.focus.min(count.saturating_sub(1));
@@ -155,7 +164,7 @@ fn home_menu(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactiv
         let y = HOME_TOP + (i as f32 - first as f32) * HOME_ROW;
         let selected = i == focus;
         if selected {
-            home_marker(c, ui, y, interactive);
+            home_marker(c, marker, y, interactive);
         }
         // The chosen label grows in place: both looks share one centre and fade
         // into each other, the faces being exact-size bitmaps.
@@ -200,15 +209,15 @@ fn home_menu(c: &mut Canvas, ui: &Ui, m: &AppModel, tracks: &[Track], interactiv
     }
 }
 
-/// The accent marker beside the chosen row, as tall as the row leaves room for;
+/// The marker beside the chosen row, as tall as the row leaves room for;
 /// it glides to the chosen place (Beta 7.2). It is centred on the capitals, not
 /// on the row: the label's capitals run from 9 px above the row's middle to 10
 /// below it, so the middle of the row put the marker 1 px too high (measured on
 /// the rendered label).
-fn home_marker(c: &mut Canvas, ui: &Ui, row_y: f32, interactive: bool) {
+fn home_marker(c: &mut Canvas, tint: u32, row_y: f32, interactive: bool) {
     let (y, h) = (row_y + 6., HOME_ROW - 10.);
     let at = c.draw.len();
-    c.rrect(26., y, 4., h, 2., ui.accent());
+    c.rrect(26., y, 4., h, 2., tint);
     if interactive {
         c.mark_focus(at);
     }

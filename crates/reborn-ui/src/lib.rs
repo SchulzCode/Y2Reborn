@@ -563,6 +563,8 @@ pub struct Ui {
     pub accent: u32,
     /// The song whose picture was asked for and does not exist (`components::bare`).
     pub coverless: Option<i64>,
+    /// The current cover's second colour (0 = none: the accent).
+    pub second_accent: u32,
     /// The volume line is shown until this moment.
     pub volume_until: Option<Instant>,
     /// The last volume change came from the wheel, not the volume buttons (skins' `volume_wheel`,

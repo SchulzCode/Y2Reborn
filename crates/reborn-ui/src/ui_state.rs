@@ -688,8 +688,8 @@ impl Ui {
             .unwrap_or(theme::color::ACCENT)
     }
 
-    /// The playing cover's colour: Now Playing's backdrop and the Home cover
-    /// card only, and the accent skins without a fixed one are remapped to.
+    /// The playing cover's colour: Now Playing's backdrop, the Home cover card and Home's
+    /// marker on a cover of one hue, and the accent skins without a fixed one are remapped to.
     pub fn cover_accent(&self) -> u32 {
         if let Some(fixed) = self.skin.as_deref().and_then(skin::Skin::accent) {
             return fixed;
@@ -705,6 +705,25 @@ impl Ui {
     /// its own colours, and Reborn Light would turn the dark tones into loud ones.
     pub(crate) fn tinted(&self) -> bool {
         self.skin.is_none() && !self.light
+    }
+
+    /// Take both colours from a cover (RGBA).
+    pub fn set_cover_colours(&mut self, rgba: &[u8]) {
+        self.accent = crate::art::accent_from_rgba(rgba);
+        self.second_accent = crate::art::second_from_rgba(rgba, self.accent);
+    }
+
+    /// The marker beside Home's chosen row: the playing cover's second colour, its accent when
+    /// it has no second one. With no cover on screen (nothing loaded, or a song without one),
+    /// and in a skin, the accent of every control.
+    pub(crate) fn marker_accent(&self, cover_shown: bool) -> u32 {
+        if !cover_shown || self.skin.is_some() {
+            self.accent()
+        } else if self.second_accent == 0 {
+            self.cover_accent()
+        } else {
+            self.second_accent
+        }
     }
 
     /// Show the volume line for about a second.

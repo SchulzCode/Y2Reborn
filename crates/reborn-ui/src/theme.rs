@@ -1,9 +1,9 @@
 //! The single source of truth for the Reborn visual system (UI v4).
 //!
 //! A near-black canvas, white type in three tiers, one fixed accent for every
-//! control and state (`ACCENT`; the playing cover's colour only washes Now
-//! Playing and the Home cover card), and translucent white "glass" for raised
-//! areas and the focused row.
+//! control and state (`ACCENT`; the playing cover's colours only wash Now
+//! Playing and the Home cover card and mark Home's chosen row), and translucent
+//! white "glass" for raised areas and the focused row.
 //! Screen code consumes these named tokens; nothing invents colours, sizes or
 //! spacing locally. Type uses the exact-size Open Sans sets in `text::Face`.
 

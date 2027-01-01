@@ -68,9 +68,9 @@ One component per idea; screen code must not draw its own variant.
 
 | Idea | Rule |
 | --- | --- |
-| Accent | One fixed accent (`theme::color::ACCENT`, today's blue) for every control and state. The cover colour is used only by Now Playing, Lyrics (its reading side, 2026-12-31) and the Home cover card. A skin's fixed accent still overrides. |
+| Accent | One fixed accent (`theme::color::ACCENT`, today's blue) for every control and state. The cover colour is used only by Now Playing, Lyrics (its reading side, 2026-12-31), the Home cover card and, as the cover's second colour, the Home marker (2027-01-01). A skin's fixed accent still overrides. |
 | Focus | Neutral glass row, bright text, same radius and inset everywhere: lists, settings, sheets, radio, playlists, search. Never colour alone. |
-| State | Accent marks state only: playing item, check, switch on, progress, the Home marker. Focus and state never share a treatment. |
+| State | Accent marks state only: playing item, check, switch on, progress, the Home marker (`Ui::marker_accent`: while a cover is shown, a vivid area of it in another hue, or the cover's accent when there is none; without a cover, and in a skin, the accent). Focus and state never share a treatment. |
 | Switches | Accent when on (no separate green). |
 | Buttons | One shape. Glass when idle, white fill with dark text when focused. At most one primary per screen; destructive actions only in dialogs. |
 | Live radio | One red `LIVE` pill. No "ON AIR". |

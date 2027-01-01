@@ -4152,6 +4152,46 @@ fn controls_keep_one_accent_while_the_cover_colour_follows_the_song() {
 }
 
 #[test]
+fn homes_marker_wears_the_covers_second_colour_while_its_cover_is_shown() {
+    // Blue over a smaller orange band.
+    let cover: Vec<u8> = (0..160 * 160)
+        .flat_map(|i| {
+            if i < 130 * 160 {
+                [40, 100, 220, 255]
+            } else {
+                [210, 100, 30, 255]
+            }
+        })
+        .collect();
+    let mut ui = radios();
+    let mut m = app(Screen::Home);
+    // The 4 px bar left of the menu.
+    let marker = |ui: &Ui, m: &AppModel| {
+        let draw = ui.draw(m, &library(), true);
+        let bar = draw.iter().find(|q| q.x == 26. && q.w == 4.);
+        bar.expect("the marker").color
+    };
+    ui.set_cover_colours(&cover);
+    let orange = ui.second_accent;
+    assert_ne!(orange, ui.cover_accent(), "two hues");
+    assert_eq!(marker(&ui, &m), orange);
+    assert_eq!(ui.accent(), theme::color::ACCENT, "controls keep theirs");
+    // A song without a cover: not the colours left from the one before.
+    let bare = ui.draw(&m, &library(), false);
+    let bar = bare.iter().find(|q| q.x == 26. && q.w == 4.);
+    assert_eq!(bar.expect("the marker").color, theme::color::ACCENT);
+    // A cover of one hue: the seek bar's colour.
+    ui.set_cover_colours(&cover[..130 * 160 * 4]);
+    assert_eq!(marker(&ui, &m), ui.cover_accent());
+    // Nothing loaded: the accent of every control.
+    ui.set_cover_colours(&cover);
+    m.queue.clear();
+    m.queue_entry_ids.clear();
+    assert!(m.current().is_none());
+    assert_eq!(marker(&ui, &m), theme::color::ACCENT);
+}
+
+#[test]
 fn a_computer_connecting_shows_a_message_and_the_usb_symbol_but_never_blocks() {
     // Beta 7.3: no screen covers the player while a computer has the drives.
     let mut ui = radios();
