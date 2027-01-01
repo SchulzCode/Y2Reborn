@@ -4373,6 +4373,16 @@ fn update_download_and_scanning_show_a_sweeping_ring_without_a_made_up_percentag
 }
 
 #[test]
+fn the_spinner_segment_keeps_its_length() {
+    let at = |src| maskdata::ARCS.iter().position(|arc| *arc == src).unwrap();
+    for step in 30..70 {
+        let mut c = crate::canvas::Canvas::new();
+        c.spinner(240., 128., 44., 0xFFFFFFFF, 0x202020FF, step as f32 / 100.);
+        assert_eq!(at(c.draw[1].src) - at(c.draw[2].src), 16);
+    }
+}
+
+#[test]
 fn a_scan_keeps_drawing_only_a_screen_that_shows_its_spinner() {
     // A scan after power-on can run for minutes. Home and the lists, with no spinner on them,
     // were drawn about 29 times a second all along; now only a frame with a ring asks for the
