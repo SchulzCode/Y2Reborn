@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "history",
+  "name": "History",
+  "version": "4",
+  "api": 2,
+  "role": "app",
+  "exec": "history",
+  "description": "Your listening history and top albums, with cover art and ListenBrainz sync.",
+  "permissions": ["files", "network"]
+}
