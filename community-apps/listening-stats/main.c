@@ -1,10 +1,14 @@
 /* Listening Stats: what was played on this player, from Reborn's listening history. SPDX-License-Identifier: MIT */
 #include "app.h"
 #include "cutout.h"
+#include "terminal.h"
 #include <stdlib.h>
 #include <time.h>
 
 #define OLD_LOG "internal/.scrobbler.log"        /* for the time before there was a history */
+#define YEAR_2027 1798761600                     /* when this was written: a clock before it has lost the time */
+#define YEAR_2100 4102444800
+enum { DAY = 86400 };
 
 static const char not_read[] = "Your listening history couldn't be read.\n \nClose the app and open it again.";
 static const char none_yet[] = "Play a song for half its length, or for 4 minutes, then open this app again.\n \n"
@@ -18,8 +22,9 @@ static const char *load_plays(app *a) {
     if (!from) return not_read;
     bool recording = from->recording;
     int log = y2_open_file(a->p, OLD_LOG);
-    a->now = time(NULL) + from->zone;
-    if (!history_read(&a->plays, from, log < 0 ? NULL : y2_read(log, NULL))) return not_read;
+    int64_t utc = time(NULL), latest = utc >= YEAR_2027 ? utc + DAY : YEAR_2100;
+    a->now = utc + from->zone;
+    if (!history_read(&a->plays, from, log < 0 ? NULL : y2_read(log, NULL), latest)) return not_read;
     if (!a->plays.count) return recording ? none_yet : not_recording;
     /* A player that lost the time would show everything as still to come. */
     int64_t last = a->plays.all[a->plays.count - 1].at;
@@ -32,6 +37,7 @@ int main(void) {
     a = (app){.p = y2_open()};
     if (!a.p) return 1;
     cutout_open();
+    terminal_open();
     settings_load(&a);
     y2_working(a.p, "Reading your plays …", -1);
     const char *problem = load_plays(&a);
@@ -45,6 +51,7 @@ int main(void) {
     history_free(&a.plays);
     free(a.covers.all);
     cutout_close();
+    terminal_close();
     y2_close(a.p);
     return 0;
 }

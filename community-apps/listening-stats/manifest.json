@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "listening-stats",
   "name": "Listening Stats",
-  "version": "5",
+  "version": "7",
   "api": 5,
   "role": "app",
   "exec": "listening-stats",

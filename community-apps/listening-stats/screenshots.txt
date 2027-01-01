@@ -17,13 +17,7 @@ wait 300
 shot 04-artists
 back
 wait 200
-wheel 4
-select
-wait 300
-shot 05-records
-back
-wait 200
-wheel 2
+wheel 6
 select
 wait 200
 select
@@ -32,7 +26,17 @@ back
 wait 200
 wheel -9
 wait 300
-shot 06-ransom-note
+shot 05-ransom-note
+wheel 9
+select
+wait 200
+select
+wait 200
+back
+wait 200
+wheel -9
+wait 300
+shot 06-ruins
 wheel 9
 select
 wait 200
@@ -80,14 +84,20 @@ wait 2500
 shot 12-recent
 back
 wait 200
-wheel 2
+wheel 1
 select
 wait 300
-shot 13-library
+shot 13-records
 back
 wait 200
 wheel 1
 select
 wait 300
-shot 14-settings
+shot 14-library
+back
+wait 200
+wheel 1
+select
+wait 300
+shot 15-settings
 end

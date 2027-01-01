@@ -22,17 +22,17 @@ static history_of_song count_song(const app *a, const play *p) {
 /* Up to two lines. */
 static void draw_album(const app *a, int y, const char *album) {
     int width = y2_width(a->p) - EDGE - RIGHT;
-    size_t length = y2_text_fit(album, width, Y2_SMALL);
+    size_t length = text_fit(album, width, Y2_SMALL);
     char line[256];
     snprintf(line, sizeof(line), "%.*s", (int)length, album);
-    y2_text_sized(a->p, RIGHT, y, line, y2_style.dim, Y2_SMALL);
+    write_text(a, RIGHT, y, line, y2_style.dim, Y2_SMALL);
     album += length;
     cut_text(a, RIGHT, y + y2_line_height(Y2_SMALL), album + (*album == ' '), width, y2_style.dim, Y2_SMALL);
 }
 
 static void draw_fact(const app *a, int row, const char *name, const char *value) {
     int y = TOP + COVER_LARGE + 14 + row * ROW;
-    y2_text_sized(a->p, EDGE, y + 11, name, y2_style.dim, Y2_SMALL);
+    write_text(a, EDGE, y + 11, name, y2_style.dim, Y2_SMALL);
     right_text(a, y2_width(a->p) - EDGE, y + 3, value, y2_style.text, Y2_NORMAL);
     y2_fill(a->p, EDGE, y + ROW - 2, width_of(a), 1, look->faint);
 }
@@ -41,7 +41,7 @@ static void draw(const app *a, const play *p, const history_of_song *h) {
     char text[48];
     draw_page(a, p->song->title, false);
     draw_cover(a, EDGE, TOP + 4, p, true);
-    if (look->cut_out) cutout_photo(a->p, EDGE, TOP + 4, COVER_LARGE);
+    if (look->style == CUT_OUT) cutout_photo(a->p, EDGE, TOP + 4, COVER_LARGE);
     cut_text(a, RIGHT, TOP + 2, p->song->artist, y2_width(a->p) - EDGE - RIGHT, y2_style.text, Y2_NORMAL);
     draw_album(a, TOP + 40, p->song->album);
     snprintf(text, sizeof(text), "%d %s", h->plays, h->plays == 1 ? "play" : "plays");

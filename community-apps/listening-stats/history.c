@@ -68,10 +68,10 @@ static bool counts(const y2_played *one, int seconds) {
 }
 
 /* When the first play began, in UTC: until then the log is asked. */
-static int64_t take_plays(history *h) {
+static int64_t take_plays(history *h, int64_t latest) {
     int64_t first = INT64_MAX;
     for (const y2_played *one = h->from->plays; one < h->from->plays + h->from->play_count; one++) {
-        if (one->at < YEAR_2000) continue;
+        if (one->at < YEAR_2000 || one->at > latest) continue;
         if (one->at < first) first = one->at;
         if (counts(one, h->songs[one->song].seconds))
             h->all[h->count++] = (play){one->at + one->zone, one->heard, &h->songs[one->song]};
@@ -113,8 +113,8 @@ static const song *find_song(const song *const *sorted, int count, const song *l
     return found;
 }
 
-/* The log knows neither time zones nor how much was heard: it takes today's, and the whole song. */
-static bool read_log(history *h, char *text, int64_t until) {
+/* Its plays up to `last`. The log knows neither time zones nor how much was heard: it takes today's, and the whole song. */
+static bool read_log(history *h, char *text, int64_t last) {
     int count = h->song_count;
     const song **sorted = malloc((size_t)(count + 1) * sizeof(*sorted));
     if (!sorted) return false;
@@ -123,7 +123,7 @@ static bool read_log(history *h, char *text, int64_t until) {
     for (char *line; (line = strsep(&text, "\r\n"));) {
         song *own = &h->songs[h->song_count];
         int64_t at;
-        if (*line == '#' || !read_line(line, own, &at) || at > until - SAME) continue;
+        if (*line == '#' || !read_line(line, own, &at) || at > last) continue;
         const song *known = find_song(sorted, count, own);
         h->all[h->count++] = (play){at + h->from->zone, own->seconds, known ? known : own};
         h->song_count += !known;
@@ -132,13 +132,13 @@ static bool read_log(history *h, char *text, int64_t until) {
     return true;
 }
 
-bool history_read(history *h, y2_listening *from, char *log) {
+bool history_read(history *h, y2_listening *from, char *log, int64_t latest) {
     int lines = 1;
     for (const char *at = log; at && *at; at++) lines += *at == '\n' || *at == '\r';
     *h = (history){.from = from, .log = log, .all = malloc((size_t)(from->play_count + lines) * sizeof(play))};
     bool whole = h->all && take_songs(h, lines);
-    int64_t first = whole ? take_plays(h) : 0;
-    if (whole && log) whole = read_log(h, log, first);
+    int64_t first = whole ? take_plays(h, latest) : 0;
+    if (whole && log) whole = read_log(h, log, first - SAME < latest ? first - SAME : latest);
     if (whole) qsort(h->all, (size_t)h->count, sizeof(play), by_time);
     else history_free(h);
     return whole;

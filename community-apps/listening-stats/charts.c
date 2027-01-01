@@ -61,14 +61,14 @@ static void draw_columns(const app *a, const columns *c, int chosen) {
         if (i) right_text(a, LEFT - 8, y - 10, text, y2_style.dim, Y2_SMALL);
     }
     /* As many names as fit, evenly, with the last one always there. */
-    int every = (y2_text_width(c->count > 7 && !c->months ? "00" : "Mmm", Y2_SMALL) + 9 + slot) / slot;
+    int every = (text_width(c->count > 7 && !c->months ? "00" : "Mmm", Y2_SMALL) + 9 + slot) / slot;
     for (int i = 0; i < c->count; i++) {
         int x = LEFT + i * slot + (slot - wide) / 2, h = (int)(c->seconds[i] * high / ((int64_t)lines * step));
         if (c->seconds[i]) draw_column(a, x, bottom, wide, h < 2 ? 2 : h, i == chosen ? look->strong : look->bar);
         if (i == chosen) y2_fill(a->p, x, bottom + 3, wide, 3, y2_style.text);
         column_name(c, i, false, text, sizeof(text));
-        int middle = LEFT + i * slot + slot / 2 - y2_text_width(text, Y2_SMALL) / 2;
-        if ((c->count - 1 - i) % every == 0) y2_text_sized(a->p, middle, bottom + 12, text, y2_style.dim, Y2_SMALL);
+        int middle = LEFT + i * slot + slot / 2 - text_width(text, Y2_SMALL) / 2;
+        if ((c->count - 1 - i) % every == 0) write_text(a, middle, bottom + 12, text, y2_style.dim, Y2_SMALL);
     }
     column_name(c, chosen, true, name, sizeof(name));
     time_text(c->seconds[chosen], text, sizeof(text));
@@ -120,14 +120,14 @@ static void draw_week(const app *a, const week *w, int chosen) {
     int cell = (y2_width(a->p) - EDGE - LEFT) / 24, row = 27, top = 104;
     char text[64];
     for (int day = 0; day < 7; day++) {
-        y2_text_sized(a->p, EDGE, top + day * row + 4, days[day], y2_style.dim, Y2_SMALL);
+        write_text(a, EDGE, top + day * row + 4, days[day], y2_style.dim, Y2_SMALL);
         for (int hour = 0; hour < 24; hour++)
             y2_fill(a->p, LEFT + hour * cell, top + day * row, cell - 2, row - 2, shade(w->plays[day][hour], w->most));
     }
     y2_fill(a->p, LEFT + chosen * cell, top + 7 * row + 1, cell - 2, 3, y2_style.text);
     for (int hour = 0; hour < 24; hour += 6) {
         snprintf(text, sizeof(text), "%d:00", hour);
-        y2_text_sized(a->p, LEFT + hour * cell, top + 7 * row + 10, text, y2_style.dim, Y2_SMALL);
+        write_text(a, LEFT + hour * cell, top + 7 * row + 10, text, y2_style.dim, Y2_SMALL);
     }
     snprintf(text, sizeof(text), "%d:00 to %d:00", chosen, chosen + 1);
     strong_text(a, EDGE, READING, text, look->strong, Y2_NORMAL);

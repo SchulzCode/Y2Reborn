@@ -46,17 +46,17 @@ static void count(const app *a, numbers *n) {
 
 static void draw(const app *a, const numbers *n, int at, int first) {
     draw_page(a, "Listening Stats", true);
-    strong_text(a, EDGE, look->cut_out ? 51 : 48, n->time, look->strong, Y2_LARGE);
-    y2_text_sized(a->p, EDGE, 104, n->counts, y2_style.dim, Y2_SMALL);
+    strong_text(a, EDGE, look->style == CUT_OUT ? 51 : 48, n->time, look->strong, Y2_LARGE);
+    write_text(a, EDGE, 104, n->counts, y2_style.dim, Y2_SMALL);
     for (int i = first; i < ROWS && i < first + SHOWN; i++) {
         int y = LIST + (i - first) * ROW, right = y2_width(a->p) - EDGE;
         uint32_t ink = i == at ? y2_style.on_accent : y2_style.text, quiet = i == at ? y2_style.on_accent : y2_style.dim;
         if (i == at) draw_chosen(a, y, ROW - 2, y2_style.accent);
         int end = strong_text(a, EDGE, y + 4, names[i], ink, Y2_NORMAL) + 16, room = right - end;
-        int wide = y2_text_width(n->notes[i], Y2_SMALL);
+        int wide = text_width(n->notes[i], Y2_SMALL);
         cut_text(a, wide < room ? right - wide : end, y + 12, n->notes[i], room, quiet, Y2_SMALL);
     }
-    y2_fill(a->p, y2_width(a->p) - 6, LIST + first * (SHOWN * ROW) / ROWS, 3, SHOWN * SHOWN * ROW / ROWS, y2_style.dim);
+    y2_fill(a->p, y2_width(a->p) - 6, LIST + first * (SHOWN * ROW) / ROWS, 3, SHOWN * SHOWN * ROW / ROWS, look->rail);
     y2_present(a->p);
 }
 

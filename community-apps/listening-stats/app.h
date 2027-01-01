@@ -35,9 +35,13 @@ void ago_text(int64_t seconds, char *text, size_t size);          /* "5 min ago"
 #define EDGE 20
 #define TOP 54                       /* where a page's content begins */
 int width_of(const app *);                                        /* between the edges */
+/* As y2_text_sized, y2_text_width and y2_text_fit, in the letters of the theme. */
+int write_text(const app *, int x, int y, const char *text, uint32_t colour, y2_size);
+int text_width(const char *text, y2_size);
+size_t text_fit(const char *text, int width, y2_size);
 int cut_text(const app *, int x, int y, const char *text, int width, uint32_t colour, y2_size);   /* x after it */
 void right_text(const app *, int right, int y, const char *text, uint32_t colour, y2_size);
-/* Numbers and names that stand out: as y2_text_sized, in the letters of the theme. */
+/* Numbers and names that stand out. */
 int strong_text(const app *, int x, int y, const char *text, uint32_t colour, y2_size);
 void draw_chosen(const app *, int y, int h, uint32_t colour);     /* behind a chosen row */
 void draw_page(const app *, const char *title, bool has_period);

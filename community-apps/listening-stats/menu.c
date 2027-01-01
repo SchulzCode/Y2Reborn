@@ -12,7 +12,7 @@ static void draw_item(const app *a, int y, const y2_item *item, bool on) {
 }
 
 int menu_page(app *a, const char *title, const y2_item *items, int count, int start) {
-    if (!look->cut_out) return y2_menu(a->p, title, items, count, start);
+    if (look->style == PLAIN) return y2_menu(a->p, title, items, count, start);
     for (int at = start, first = 0;;) {
         if (at < first) first = at;
         if (at >= first + SHOWN) first = at - SHOWN + 1;
