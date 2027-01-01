@@ -580,6 +580,40 @@ pub fn placeholder_of(
     }
 }
 
+/// The large card's colour: 3:1 against the dark page, and white on it 3:1 (WCAG non-text).
+pub(crate) const LARGE_PLACEHOLDER: u32 = 0x686E80FF;
+
+/// Whether Home and Now Playing show the large card for `track`, on a page without the cover's
+/// glow: a song known to have no cover, in the built-in dark look. A song whose picture is still
+/// being decoded, and a station, keep the list tile's look and the glow.
+pub(crate) fn bare(ui: &Ui, has_art: bool, track: &Track) -> bool {
+    !has_art
+        && ui.coverless == Some(track.id)
+        && !track.is_radio()
+        && ui.skin.is_none()
+        && !ui.light
+}
+
+/// Home's and Now Playing's card for a `bare` song: much lighter than the list tiles and its sign
+/// solid, so that both are plain to see.
+pub(crate) fn large_placeholder(
+    c: &mut Canvas,
+    x: f32,
+    y: f32,
+    size: f32,
+    radius: f32,
+    track: &Track,
+) {
+    c.rrect(x, y, size, size, radius, LARGE_PLACEHOLDER);
+    c.icon(
+        media_icon(track),
+        x + size / 2.,
+        y + size / 2.,
+        (size * PLACEHOLDER_ICON.0).round(),
+        color::TEXT,
+    );
+}
+
 /// A soft shadow under a raised cover.
 pub fn cover_shadow(c: &mut Canvas, x: f32, y: f32, size: f32) {
     c.glow(

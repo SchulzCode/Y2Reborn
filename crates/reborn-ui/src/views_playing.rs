@@ -39,7 +39,9 @@ pub fn now_playing(
     } else {
         accent
     };
-    backdrop(c, accent, tinted);
+    // A song without a cover has no colour behind it, for its card to stand out.
+    let bare = components::bare(ui, has_art, t);
+    backdrop(c, (!bare).then_some(accent), tinted);
     components::status_bar(c, ui, m, "", true);
 
     let radio = t.is_radio();
@@ -68,6 +70,8 @@ pub fn now_playing(
     } else if radio {
         // A station without a logo (yet): its initials, as in the lists.
         components::initials_tile(c, crate::track_title(t), 26., 46., 176.);
+    } else if bare {
+        components::large_placeholder(c, 26., 46., 176., 15., t);
     } else {
         components::placeholder_of(c, 26., 46., 176., 15., 0, Some(t));
     }
@@ -302,20 +306,24 @@ pub fn now_playing(
 }
 
 /// The cover's colour behind Now Playing: over the whole page, deepest at the foot, with a halo
-/// behind the cover. A skin, Reborn Light and a song without a cover keep two soft glows and a
-/// dark foot.
-fn backdrop(c: &mut Canvas, cover: u32, tinted: bool) {
+/// behind the cover. Untinted (a skin, Reborn Light, a cover still being decoded) it is two soft
+/// glows and a dark foot; with no `cover` colour only the foot.
+fn backdrop(c: &mut Canvas, cover: Option<u32>, tinted: bool) {
     // The marks say what travels between Home and here (`morph`).
     let from = c.draw.len();
-    if !tinted {
-        c.glow(150., 90., 300., 210., alpha(cover, 0x3C));
+    let Some(cover) = cover.filter(|_| tinted) else {
+        if let Some(cover) = cover {
+            c.glow(150., 90., 300., 210., alpha(cover, 0x3C));
+        }
         c.part(Part::Glow, from, Place::new(150., 90., 600., 420.));
         let from = c.draw.len();
-        c.glow(420., 60., 160., 120., alpha(cover, 0x1E));
+        if let Some(cover) = cover {
+            c.glow(420., 60., 160., 120., alpha(cover, 0x1E));
+        }
         c.fade_from_bottom(0., 120., WIDTH, HEIGHT - 120., 0x06070ADC);
         c.part(Part::Backdrop, from, Place::default());
         return;
-    }
+    };
     let tone = accent::backdrop(cover, accent::PLAYING, accent::TONE);
     let shade = accent::backdrop(cover, accent::PLAYING, accent::SHADE);
     c.rect(0., 0., WIDTH, HEIGHT, alpha(tone, 0xB0));

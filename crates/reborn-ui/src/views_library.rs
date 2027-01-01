@@ -46,6 +46,7 @@ pub fn home(
         );
         ui.np_changes(t.id, heard);
         let from = c.draw.len();
+        let bare = components::bare(ui, has_art, t);
         let halo = if ui.tinted() && has_art {
             // A halo behind the card in the cover's colour; the menu beside it stays dark.
             let tone = accent::backdrop(cover, accent::HOME, accent::TONE);
@@ -54,12 +55,18 @@ pub fn home(
             c.halo = true;
             Place::new(356., 148., 340., 340.)
         } else {
-            c.glow(360., 172., 150., 160., alpha(cover, 0x46));
+            if !bare {
+                c.glow(360., 172., 150., 160., alpha(cover, 0x46));
+            }
             Place::new(360., 172., 300., 320.)
         };
         c.part(Part::Glow, from, halo);
         let from = c.draw.len();
-        art_quad(c, 266., 58., 180., has_art, Some(t));
+        if bare {
+            components::large_placeholder(c, 266., 58., 180., 180. * 0.085, t);
+        } else {
+            art_quad(c, 266., 58., 180., has_art, Some(t));
+        }
         c.part(Part::Cover, from, Place::square(266., 58., 180.));
         // As wide as the line below: a long title ran into the menu.
         let title = text::fit(Face::S15, crate::track_title(t), 200.);

@@ -57,7 +57,7 @@ Also: preview fixtures `70-search-keyboard`, `70b`, `70c` are titled "New Playli
 
 | Question | Decision |
 | --- | --- |
-| Cover colour | **Now Playing only**: its background glow and the Home cover card. Everything else uses one fixed accent. |
+| Cover colour | **Now Playing only**: its background glow and the Home cover card. Everything else uses one fixed accent. A song without a cover has no glow there in the dark look, and a lighter card with a white sign (3:1 or better). |
 | Home | **Music submenu + pinning**: Now Playing, Music, Playlists, Radio, Search, Settings; Music holds Artists, Albums, Songs, Genres, Folders; a Home Menu setting pins any of them back. |
 | Quality on Now Playing | **One quiet tag**: "Lossless · 96 kHz" for files; radio shows no codec or bitrate (Station Info keeps them). |
 | Hint lines | **Removed**; holding Select opens a menu that names the actions (Forget, Remove, Add to Favorites). |

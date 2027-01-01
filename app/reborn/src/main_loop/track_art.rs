@@ -85,11 +85,17 @@ impl Runtime {
             // Playback moved on while it was decoded.
             (_, None) if !logo => {}
             (Some(rgba), _) if self.graphics.is_some() => {
+                self.ui.coverless = None;
                 self.ui.accent = reborn_ui::art::accent_from_rgba(&rgba);
                 self.show_art(rgba, owner);
             }
             // The last song's cover, held on screen for this one, goes at once (Y2Linux #181).
-            (None, Some(owner)) => self.no_art(owner),
+            (None, Some(owner)) => {
+                // No colour of the song before either.
+                (self.ui.coverless, self.ui.accent) = (Some(owner.1), 0);
+                self.dirty.mark_render();
+                self.no_art(owner);
+            }
             _ => {}
         }
     }

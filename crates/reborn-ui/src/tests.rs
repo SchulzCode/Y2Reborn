@@ -10733,3 +10733,74 @@ fn confirmation_copy_fits_the_dialog() {
         );
     }
 }
+
+#[test]
+fn a_song_without_a_cover_has_a_card_that_stands_out() {
+    use crate::components::LARGE_PLACEHOLDER as CARD;
+    let contrast = |a: u32, b: u32| {
+        let light = |c: u32| {
+            let linear = |shift: u32| {
+                let v = ((c >> shift) & 0xFF) as f32 / 255.;
+                if v <= 0.03928 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * linear(24) + 0.7152 * linear(16) + 0.0722 * linear(8)
+        };
+        (light(a).max(light(b)) + 0.05) / (light(a).min(light(b)) + 0.05)
+    };
+    assert!(contrast(CARD, crate::theme::color::BG) >= 3.);
+    assert!(contrast(crate::theme::color::TEXT, CARD) >= 3.);
+    for screen in [Screen::Home, Screen::NowPlaying] {
+        let m = app(screen);
+        let coverless = m.current().map(|t| t.id);
+        let cards = |has_art: bool, light: bool| {
+            let ui = Ui {
+                light,
+                coverless,
+                ..Default::default()
+            };
+            let quads = ui.draw(&m, &m.library.tracks, has_art);
+            quads.iter().filter(|q| q.color == CARD).count()
+        };
+        assert!(cards(false, false) > 0, "{screen:?}");
+        // No coloured glow on the dark page behind the card (the cover's shadow is black).
+        let glows = |has_art: bool, coverless: Option<i64>| {
+            let ui = Ui {
+                coverless,
+                ..Default::default()
+            };
+            let quads = ui.draw(&m, &m.library.tracks, has_art);
+            // Whole, or cut at the screen's edge (`Canvas::edge_glow`).
+            let [x, y, w, h] = crate::maskdata::GLOW;
+            let glow = [[x, y, w, h], [x + w / 4, y, w - w / 4, h]];
+            quads
+                .iter()
+                .filter(|q| glow.contains(&q.src) && q.color >> 8 != 0)
+                .count()
+        };
+        assert_eq!(glows(false, coverless), 0, "{screen:?}");
+        assert!(glows(true, coverless) > 0, "{screen:?}");
+        // Still being decoded: no card yet, and the glow as for any song.
+        assert!(glows(false, None) > 0, "{screen:?}");
+        assert_eq!(cards(true, false), 0, "{screen:?}");
+        assert_eq!(
+            cards(false, true),
+            0,
+            "{screen:?}: Reborn Light keeps its tile"
+        );
+    }
+    // A station keeps its tile and its glow.
+    let mut m = app(Screen::NowPlaying);
+    m.replace_queue(vec![Track::radio(&station("Jazz One", "a-1"))], 0)
+        .unwrap();
+    let ui = Ui {
+        coverless: m.current().map(|t| t.id),
+        ..Default::default()
+    };
+    let quads = ui.draw(&m, &m.library.tracks, false);
+    assert!(quads.iter().all(|q| q.color != CARD));
+    assert!(quads.iter().any(|q| q.src == crate::maskdata::GLOW));
+}

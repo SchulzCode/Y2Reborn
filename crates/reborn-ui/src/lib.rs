@@ -561,6 +561,8 @@ pub struct Ui {
     catalog: std::cell::RefCell<catalog::Catalog>,
     /// Accent colour taken from the current cover (0 = the default accent).
     pub accent: u32,
+    /// The song whose picture was asked for and does not exist (`components::bare`).
+    pub coverless: Option<i64>,
     /// The volume line is shown until this moment.
     pub volume_until: Option<Instant>,
     /// The last volume change came from the wheel, not the volume buttons (skins' `volume_wheel`,
