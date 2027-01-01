@@ -1,4 +1,4 @@
-/* Shapes as if cut out of paper, for themes with `cut_out`. SPDX-License-Identifier: MIT */
+/* Shapes as if cut out of paper, for themes of the style CUT_OUT. SPDX-License-Identifier: MIT */
 #ifndef CUTOUT_H
 #define CUTOUT_H
 #include "themes.h"

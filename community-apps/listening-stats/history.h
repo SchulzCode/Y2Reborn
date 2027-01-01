@@ -24,7 +24,8 @@ typedef struct {
     char *log, *names;
 } history;
 
-/* `log` is what the old log holds, or NULL. Both belong to the history from then on. false: not enough memory. */
-bool history_read(history *, y2_listening *from, char *log);
+/* `log` is what the old log holds, or NULL. Both belong to the history from then on. Plays that began after `latest`, in
+ * seconds since 1970, UTC, have a wrong date and are left out. false: not enough memory. */
+bool history_read(history *, y2_listening *from, char *log, int64_t latest);
 void history_free(history *);
 #endif

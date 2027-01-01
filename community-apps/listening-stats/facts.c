@@ -19,8 +19,8 @@ static void draw_facts(const app *a, const char *title, bool has_period, const f
     draw_page(a, title, has_period);
     for (int i = first; i < f->count && i < first + SHOWN; i++) {
         int y = TOP + (i - first) * ROW, right = y2_width(a->p) - EDGE;
-        int end = y2_text_sized(a->p, EDGE, y + 11, f->all[i].name, y2_style.dim, Y2_SMALL) + 14;
-        int wide = y2_text_width(f->all[i].value, Y2_NORMAL);
+        int end = write_text(a, EDGE, y + 11, f->all[i].name, y2_style.dim, Y2_SMALL) + 14;
+        int wide = text_width(f->all[i].value, Y2_NORMAL);
         cut_text(a, wide < right - end ? right - wide : end, y + 3, f->all[i].value, right - end, y2_style.text, Y2_NORMAL);
         y2_fill(a->p, EDGE, y + ROW - 2, width_of(a), 1, look->faint);
     }

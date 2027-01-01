@@ -14,12 +14,12 @@ typedef struct {
 
 static void draw_line(const app *a, int y, const line *l, bool on) {
     int right = y2_width(a->p) - EDGE, left = EDGE + (l->cover ? COVER + 12 : 0);
-    int room = right - 14 - y2_text_width(l->value, Y2_SMALL) - left;
+    int room = right - 14 - text_width(l->value, Y2_SMALL) - left;
     uint32_t quiet = on ? look->row_note : y2_style.dim;
     if (on) draw_chosen(a, y, ROW - 2, look->row);
-    if (on && !look->cut_out) y2_fill(a->p, EDGE - 10, y, 4, ROW - 2, y2_style.accent);
+    if (on && look->style == PLAIN) y2_fill(a->p, EDGE - 10, y, 4, ROW - 2, y2_style.accent);
     if (l->cover) draw_cover(a, EDGE, y + 4, l->cover, false);
-    cut_text(a, left, y + 1, l->name, right - left, y2_style.text, Y2_NORMAL);
+    cut_text(a, left, y + 1, l->name, right - left, on ? look->row_text : y2_style.text, Y2_NORMAL);
     cut_text(a, left, y + 32, l->note, room, quiet, Y2_SMALL);
     right_text(a, right, y + 32, l->value, quiet, Y2_SMALL);
     if (l->share >= 0) draw_bar(a, left, y + ROW - 7, 4 + (right - left - 4) * l->share / 1000, 4, on ? look->row_bar : look->bar);
