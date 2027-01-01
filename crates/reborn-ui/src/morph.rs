@@ -5,7 +5,7 @@ use crate::{
     canvas::Canvas,
     components, motion,
     text::Face,
-    theme::{self, color, HEIGHT, WIDTH},
+    theme::{self, HEIGHT, WIDTH},
     Levels,
 };
 use reborn_graphics::Quad;
@@ -87,7 +87,8 @@ pub(crate) struct Wave {
     pub color: u32,
     pub phase: f32,
     pub amp: f32,
-    pub knob: bool,
+    /// How much of the knob there is, 0 to 1.
+    pub knob: f32,
     pub levels: Option<Levels>,
 }
 
@@ -284,17 +285,12 @@ fn wave_between(out: &mut Vec<Quad>, a: &Wave, b: &Wave, h: f32, to_playing: boo
         value: lerp(a.value, b.value, h),
         color: theme::mix_rgba(a.color, b.color, h),
         amp: lerp(a.amp, b.amp, h),
-        knob: false,
+        // The knob, and the wave's full height beside it, grow in with their screen.
+        knob: lerp(a.knob, b.knob, h),
         ..*now
     };
     let mut c = Canvas::new();
     draw_wave(&mut c, w);
-    // The knob grows in with the screen that has one.
-    let knob = lerp(f32::from(u8::from(a.knob)), f32::from(u8::from(b.knob)), h);
-    if knob > 0. {
-        let head = w.x + (w.w * w.value.clamp(0., 1.)).round();
-        c.disc(head, w.cy, 6. * knob, theme::fade(color::TEXT, knob));
-    }
     let mut quads = c.finish();
     if light {
         crate::light::apply(&mut quads);
@@ -305,6 +301,7 @@ fn wave_between(out: &mut Vec<Quad>, a: &Wave, b: &Wave, h: f32, to_playing: boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::color;
 
     /// A screen with nothing but a title at `x`.
     fn title(x: f32, words: &str) -> (Vec<Quad>, Parts) {
@@ -340,5 +337,31 @@ mod tests {
     fn the_same_words_travel_and_other_words_stay_where_they_are() {
         assert_eq!(shown("Dune", "Dune"), [230., 230.]);
         assert_eq!(shown("Dune", "Arrakis"), [300.]);
+    }
+
+    #[test]
+    fn the_wave_arrives_as_now_playing_draws_it() {
+        let wave = |x, w, knob| Wave {
+            x,
+            cy: 263.,
+            w,
+            value: 0.5,
+            color: 0xFFB0_4AFF,
+            phase: 1.3,
+            amp: 3.6,
+            knob,
+            levels: None,
+        };
+        let (home, playing) = (wave(272., 168., 0.), wave(26., 428., 1.));
+        let mut arrived = vec![];
+        wave_between(&mut arrived, &home, &playing, 1., true, false);
+        let mut c = Canvas::new();
+        draw_wave(&mut c, playing);
+        let boxes = |quads: &[Quad]| {
+            (quads.iter())
+                .map(|q| (q.x, q.y, q.w, q.h))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(boxes(&arrived), boxes(&c.finish()));
     }
 }

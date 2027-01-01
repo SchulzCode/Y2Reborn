@@ -674,9 +674,10 @@ pub struct Ui {
     /// that song when the rows move under it.
     up_next_focus: RefCell<Option<(usize, String)>>,
     /// The music's loudness as heard now (the player measures it) and the
-    /// smoothed levels the wave last showed, when.
+    /// smoothed levels the wave and a skin's meters last showed, when.
     heard: Option<Levels>,
-    shown_levels: RefCell<Option<(Levels, Instant)>>,
+    wave_shown: RefCell<Option<(Levels, Instant)>>,
+    meter_shown: RefCell<Option<(Levels, Instant)>>,
     /// A settings page's first row shown, as last drawn (its own window:
     /// the rows fit under its text differ from page to page).
     group_scroll: RefCell<Option<(Screen, String, usize)>>,

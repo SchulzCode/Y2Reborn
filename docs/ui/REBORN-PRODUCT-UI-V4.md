@@ -468,8 +468,11 @@ The progress wave on Now Playing (and now Home's card) is drawn as one ribbon: p
 normals, a 2.6-px core and a 1-px edge on each side fading to transparent through the quad's corner colours — edge
 anti-aliasing without MSAA, and no beading because the pieces share their joints. It moves with the music
 (`Levels`: bass, mids, highs, 0..1): height 0.35 + 0.85 × loudness (typical music as tall as before, loud up to about
-a third more), bass swells it, highs ripple it; without levels (nothing measured) it waves as before. Not a spectrum
-visualizer (the owner: "not yet"). Previews `14e-now-playing-loud`, `14f-now-playing-quiet`.
+a third more), bass swells it, highs raise a weaker second wave; without levels (nothing measured) its height is typical.
+The line follows the levels gently (5/s up, 2/s down; a skin's meters keep 18/s and 4/s) and both waves are long
+(44 and 27 px), so no corners form. The wave leaves the knob at full height and flows toward the start at about
+21 px/s, a small step at each of the 16 or so frames a second it is drawn at; the second wave runs a little faster,
+so the shape keeps changing on the way, and the far end is rounded. Not a spectrum visualizer (the owner: "not yet"). Previews `14e-now-playing-loud`, `14f-now-playing-quiet`.
 
 ## Folders, Shuffle Albums, playlist Sort (Beta 8.39, user report)
 

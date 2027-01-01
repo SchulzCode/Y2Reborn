@@ -325,13 +325,15 @@ pub fn slider(c: &mut Canvas, x: f32, cy: f32, w: f32, value: f32, lit: u32, kno
 }
 
 /// The Now Playing progress as a wave (Beta 7.2): the played part waves,
-/// the rest is the thin track. Not a perfect sine: a second, faster wave
-/// rides on the first and the height breathes along the line; it tapers in
-/// at the start and settles into the knob. `phase` moves it while music
-/// plays; `amp` (pixels) eases to 0 when paused, which lays it flat.
+/// the rest is the thin track. Not a perfect sine: a weaker, shorter wave
+/// rides on the first and the height varies along the line. It leaves the knob
+/// at full height and flows toward a rounded start. `knob` is how much of the
+/// knob there is (0 to 1); without it the wave comes down to the line there.
+/// `phase` moves it while music plays; `amp` (pixels) eases to 0 when paused,
+/// which lays it flat.
 ///
 /// Beta 8.38: it moves with the music (`levels`: louder is taller, bass
-/// swells it, highs ripple it; without levels it waves as before) and is
+/// swells it, highs raise the second wave; without levels its height is typical) and is
 /// drawn as one ribbon whose joints are shared, with edges that fade out
 /// over a pixel: smooth without MSAA, and no beading where pieces meet.
 #[allow(clippy::too_many_arguments)]
@@ -344,45 +346,45 @@ pub fn wave_progress(
     lit: u32,
     phase: f32,
     amp: f32,
-    knob: bool,
+    knob: f32,
     levels: Option<crate::Levels>,
 ) {
     let head = x + (w * value.clamp(0., 1.)).round();
     if head < x + w {
         c.rrect(head, cy - 2., x + w - head, 4., 2., color::TRACK);
     }
-    // Laid flat (paused): a clean line, as before the wave.
-    if amp < 0.25 {
+    // Laid flat (paused), or nothing played yet: a clean line and the knob.
+    if amp < 0.25 || head <= x {
         if head > x {
             c.rrect(x, cy - 2., head - x, 4., 2., lit);
         }
-        if knob {
-            c.disc(head, cy, 6., color::TEXT);
-        }
+        knob_at(c, head, cy, knob);
         return;
     }
     // Typical music (about -18 dB) waves as tall as before; loud passages
     // up to a third more, quiet ones calmer.
-    let (scale, swell, sparkle) = match levels {
+    let (scale, swell, second) = match levels {
         Some(l) => (
             0.35 + 0.85 * (0.6 * l.mid + 0.4 * l.bass),
             l.bass - 0.5,
-            0.08 + 0.22 * l.high,
+            0.09 + 0.09 * l.high,
         ),
-        None => (1., 0., 0.22),
+        None => (1., 0., 0.15),
     };
+    // The wave leaves the knob at full height and flows toward the start. Both waves stay
+    // long against the line's width (a short one makes corners); the second runs a little
+    // faster than the first, so the shape keeps changing on the way.
     let y = |px: f32| -> f32 {
         let s = px - x;
-        let k = std::f32::consts::TAU / 34.;
-        let main = (k * s - phase).sin() * 0.78;
-        let ripple = (2.3 * k * s + 1.7 - 1.6 * phase).sin() * sparkle;
-        let breathe = 0.88 + 0.12 * (s / 57. + 0.6 * phase).sin() + 0.2 * swell;
-        let smooth = |e: f32| {
-            let e = e.clamp(0., 1.);
-            e * e * (3. - 2. * e)
-        };
-        let taper = smooth(s / 10.) * smooth((head - px) / 14.);
-        cy + amp * scale * taper * breathe * (main + ripple)
+        let main = (std::f32::consts::TAU / 44. * s + 0.8 * phase).sin() * 0.8;
+        let ripple = (std::f32::consts::TAU / 27. * s + 1.7 + 1.4 * phase).sin() * second;
+        // The height varies along the line too, and travels with the main wave.
+        let breathe = 0.88 + 0.12 * (s / 28. + 0.2 * phase).sin() + 0.2 * swell;
+        // Without a knob to end under, the wave comes down to the line by itself.
+        let e = ((head - px) / 22.).clamp(0., 1.);
+        let down = e * e * (3. - 2. * e);
+        let end = down + (1. - down) * knob;
+        cy + amp * scale * end * breathe * (main + ripple)
     };
     // The curve every 2 px, with its normal at each point.
     let mut points = vec![];
@@ -428,8 +430,44 @@ pub fn wave_progress(
             );
         }
     }
-    if knob {
-        c.disc(head, cy, 6., color::TEXT);
+    round_end(c, points[0], normals[0], (core, feather), lit);
+    knob_at(c, head, cy, knob);
+}
+
+/// The seek knob, growing and fading in with `amount`.
+fn knob_at(c: &mut Canvas, x: f32, cy: f32, amount: f32) {
+    if amount > 0. {
+        c.disc(x, cy, 6. * amount, crate::theme::fade(color::TEXT, amount));
+    }
+}
+
+/// A rounded end for a ribbon that starts at `p` with the normal `n`: a half disc behind it.
+fn round_end(c: &mut Canvas, p: (f32, f32), n: (f32, f32), (core, feather): (f32, f32), lit: u32) {
+    // From the normal round the back of the line to the other side, in eighths of a turn.
+    let at = |eighth: u8, r: f32| {
+        let (sin, cos) = (f32::from(eighth) * std::f32::consts::FRAC_PI_4).sin_cos();
+        [
+            p.0 + (n.0 * cos - n.1 * sin) * r,
+            p.1 + (n.1 * cos + n.0 * sin) * r,
+        ]
+    };
+    for e in [0, 2] {
+        let corners = [[p.0, p.1], at(e, core), at(e + 1, core), at(e + 2, core)];
+        ribbon(c, corners, [lit; 4]);
+    }
+    let clear = lit & !0xFF;
+    for e in 0..4 {
+        let (outer, inner) = (core + feather, core);
+        ribbon(
+            c,
+            [
+                at(e, outer),
+                at(e + 1, outer),
+                at(e + 1, inner),
+                at(e, inner),
+            ],
+            [clear, clear, lit, lit],
+        );
     }
 }
 

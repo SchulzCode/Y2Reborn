@@ -420,7 +420,7 @@ pub fn fade_all(quads: &mut [Quad], factor: f32) {
 
 /// A phase that turns `hz` times a second, for motion that goes on by
 /// itself (the wave). It wraps after five turns: the wave's terms run at
-/// 1, 1.6 and 0.6 times the phase, and all meet again there, so the wrap is
+/// 0.8, 1.4 and 0.2 times the phase, and all meet again there, so the wrap is
 /// seamless while the value stays small enough for f32.
 pub fn phase(hz: f32) -> f32 {
     static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();

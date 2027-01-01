@@ -106,7 +106,7 @@ pub fn home(
             ui.mark_live();
         }
         let phase = if ui.ui_motion {
-            crate::motion::phase(0.9)
+            crate::motion::phase(0.6)
         } else {
             0.
         };
@@ -118,7 +118,7 @@ pub fn home(
             color: cover,
             phase,
             amp,
-            knob: false,
+            knob: 0.,
             levels: ui.wave_levels(),
         });
     } else {

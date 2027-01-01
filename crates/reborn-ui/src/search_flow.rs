@@ -1,6 +1,13 @@
 //! Library search: typing, folding the keyboard, the result heights and preview.
 use crate::*;
 
+/// The levels that draw the wave as it is drawn without any.
+const UNHEARD: Levels = Levels {
+    bass: 0.5,
+    mid: 0.94,
+    high: 0.67,
+};
+
 impl Ui {
     /// Open the search with its keys up: on the search page with its text,
     /// else a new, empty search (#44: a search
@@ -128,16 +135,34 @@ impl Ui {
         self.heard = levels;
     }
 
-    /// The levels the wave shows this frame: they rise with the music at
-    /// once and fall back slowly, as a meter does; none without music.
+    /// The levels the wave shows this frame: gently, so a beat swells the
+    /// line instead of jolting it. Without music (before it, paused, a gap in
+    /// the measuring) they are `UNHEARD`, eased to and from like any other.
     pub(crate) fn wave_levels(&self) -> Option<Levels> {
-        let target = self.heard?;
+        let target = self.heard.unwrap_or(UNHEARD);
+        Some(Self::eased_levels(target, &self.wave_shown, 5., 2.))
+    }
+
+    /// The levels a skin's meters show: they rise with the music at once
+    /// and fall back slowly, as a meter does; none without music.
+    pub(crate) fn meter_levels(&self) -> Option<Levels> {
+        self.heard
+            .map(|target| Self::eased_levels(target, &self.meter_shown, 18., 4.))
+    }
+
+    /// `target` followed from `shown` at `rise` and `fall` a second.
+    fn eased_levels(
+        target: Levels,
+        shown: &RefCell<Option<(Levels, Instant)>>,
+        rise: f32,
+        fall: f32,
+    ) -> Levels {
         let now = Instant::now();
-        let mut shown = self.shown_levels.borrow_mut();
+        let mut shown = shown.borrow_mut();
         let (last, at) = shown.unwrap_or((target, now));
         let dt = now.duration_since(at).as_secs_f32().min(0.25);
         let step = |from: f32, to: f32| {
-            let rate = if to > from { 18. } else { 4. };
+            let rate = if to > from { rise } else { fall };
             from + (to - from) * (1. - (-rate * dt).exp())
         };
         let levels = Levels {
@@ -146,7 +171,7 @@ impl Ui {
             high: step(last.high, target.high),
         };
         *shown = Some((levels, now));
-        Some(levels)
+        levels
     }
 
     /// A settings page's first row shown: kept until the focus reaches an

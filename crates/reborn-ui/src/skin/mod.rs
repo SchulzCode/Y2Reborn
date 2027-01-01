@@ -470,7 +470,7 @@ pub(crate) enum Level {
     Heard(Option<Band>),
 }
 
-/// A band of the heard levels (the playing wave's, `Ui::wave_levels`).
+/// A band of the heard levels, as a meter shows them (`Ui::meter_levels`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Band {
     Bass,

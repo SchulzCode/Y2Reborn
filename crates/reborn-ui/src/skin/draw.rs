@@ -489,7 +489,7 @@ impl Scene<'_> {
                 .map(|p| f32::from(p.min(100)) / 100.)
                 .unwrap_or(0.),
             Level::Brightness => f32::from(m.settings.brightness.min(100)) / 100.,
-            Level::Heard(band) => self.ui.wave_levels().map_or(0., |l| match band {
+            Level::Heard(band) => self.ui.meter_levels().map_or(0., |l| match band {
                 None => l.bass.max(l.mid).max(l.high),
                 Some(Band::Bass) => l.bass,
                 Some(Band::Mid) => l.mid,
@@ -1348,7 +1348,7 @@ fn element(c: &mut Canvas, s: &Scene, el: &El, ox: f32, oy: f32, row: Option<&Ro
             let b = at(*b, ox, oy);
             let v = s.level(*level).clamp(0., 1.);
             // A meter moves while music is heard (Y2Linux #170).
-            if matches!(level, Level::Heard(_)) && s.ui.wave_levels().is_some() {
+            if matches!(level, Level::Heard(_)) && s.ui.meter_levels().is_some() {
                 c.animated = true;
             }
             if let Some((src, slice)) = track_picture {

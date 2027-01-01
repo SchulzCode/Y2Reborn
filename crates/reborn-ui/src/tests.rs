@@ -6768,6 +6768,131 @@ fn smooth_scrolling_off_hides_the_rows_kept_for_the_glide() {
 }
 
 #[test]
+fn the_playing_wave_has_no_corners_and_flows_from_the_knob() {
+    let lit = 0xFFB0_4AFF;
+    // The core ribbon's centre line, from the corners each piece shares with the next.
+    // The last two such pieces are the round start.
+    let centre = |c: &crate::canvas::Canvas| -> Vec<[[f32; 2]; 2]> {
+        let middle = |a: [f32; 2], b: [f32; 2]| [(a[0] + b[0]) / 2., (a[1] + b[1]) / 2.];
+        (c.draw.iter())
+            .filter_map(|q| q.warp.filter(|w| w.colors == [lit; 4]))
+            .map(|w| {
+                [
+                    middle(w.corners[0], w.corners[3]),
+                    middle(w.corners[1], w.corners[2]),
+                ]
+            })
+            .collect::<Vec<_>>()
+            .split_last_chunk::<2>()
+            .map_or(vec![], |(line, _)| line.to_vec())
+    };
+    let sharpest = |phase: f32, level: f32| {
+        let levels = crate::Levels {
+            bass: level,
+            mid: level,
+            high: level,
+        };
+        let mut c = crate::canvas::Canvas::default();
+        let levels = Some(levels);
+        components::wave_progress(&mut c, 26., 263., 428., 0.9, lit, phase, 3.6, 0., levels);
+        let slopes: Vec<f32> = (centre(&c).iter())
+            .map(|[from, to]| (to[1] - from[1]).atan2(to[0] - from[0]))
+            .collect();
+        assert!(slopes.len() > 150, "the played part waves");
+        slopes
+            .windows(2)
+            .fold(0f32, |most, s| most.max((s[1] - s[0]).abs().to_degrees()))
+    };
+    for turn in 0..250 {
+        let phase = turn as f32 / 250. * 5. * std::f32::consts::TAU;
+        let most = sharpest(phase, 1.);
+        assert!(most < 18., "a corner of {most} degrees at phase {phase}");
+    }
+
+    // The height of the line every 2 px, on Now Playing at 90 percent.
+    let line = |phase: f32| -> Vec<f32> {
+        let mut c = crate::canvas::Canvas::default();
+        components::wave_progress(&mut c, 26., 263., 428., 0.9, lit, phase, 3.6, 1., None);
+        centre(&c).iter().map(|[from, _]| from[1] - 263.).collect()
+    };
+    // It flows toward the start: a moment later, a point shows what was 2 px nearer the knob.
+    let (mut toward, mut away) = (0., 0.);
+    for turn in 0..50 {
+        let phase = turn as f32 / 50. * 5. * std::f32::consts::TAU;
+        // The main wave covers 2 px in this much phase.
+        let step = 2. * std::f32::consts::TAU / (44. * 0.8);
+        let (now, later) = (line(phase), line(phase + step));
+        for i in 1..now.len() - 1 {
+            toward += (later[i] - now[i + 1]).abs();
+            away += (later[i] - now[i - 1]).abs();
+        }
+    }
+    assert!(
+        toward * 5. < away,
+        "toward the start {toward}, away from it {away}"
+    );
+    // It leaves the knob at its full height.
+    let at_the_knob = (0..50).fold(0f32, |most, turn| {
+        let now = line(turn as f32 / 50. * 5. * std::f32::consts::TAU);
+        now[now.len() - 4..]
+            .iter()
+            .fold(most, |m, h| m.max(h.abs()))
+    });
+    assert!(at_the_knob > 2., "flat at the knob: {at_the_knob}");
+
+    // A loud moment after a quiet one: the wave follows more slowly than a skin's meter.
+    let mut ui = radios();
+    let level = |v| {
+        Some(crate::Levels {
+            bass: v,
+            mid: v,
+            high: v,
+        })
+    };
+    ui.set_heard(level(0.));
+    ui.wave_levels();
+    ui.meter_levels();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    ui.set_heard(level(1.));
+    // The most the wave can have moved since `since`, however busy the machine.
+    let reach = |since: std::time::Instant| 0.001 - (-5. * since.elapsed().as_secs_f32()).exp_m1();
+    let since = std::time::Instant::now();
+    let wave = ui.wave_levels().unwrap().bass;
+    let meter = ui.meter_levels().unwrap().bass;
+    assert!(wave > 0. && wave < meter, "wave {wave}, meter {meter}");
+    // A pause: the wave eases on instead of jumping to its height without levels.
+    ui.set_heard(None);
+    assert!(ui.meter_levels().is_none());
+    let paused = ui.wave_levels().unwrap().bass;
+    assert!((paused - wave).abs() <= reach(since));
+
+    // The first music eases in from the height without it.
+    let mut ui = radios();
+    let since = std::time::Instant::now();
+    let before = ui.wave_levels().unwrap().bass;
+    ui.set_heard(level(0.));
+    let first = ui.wave_levels().unwrap().bass;
+    assert!((first - before).abs() <= reach(since));
+
+    // A few seconds into a song (22 px of Home's card) the short played part still waves.
+    let off_the_line = |turn: u32| {
+        let phase = turn as f32 / 50. * 5. * std::f32::consts::TAU;
+        let mut c = crate::canvas::Canvas::default();
+        components::wave_progress(&mut c, 272., 313., 168., 0.13, lit, phase, 2.4, 0., None);
+        (centre(&c).iter()).fold(0f32, |most, [from, _]| most.max((from[1] - 313.).abs()))
+    };
+    let tall = (0..50).map(off_the_line).fold(0f32, f32::max);
+    assert!(tall > 1., "flat at the start: {tall}");
+    // Nothing played yet: the knob still shows.
+    let drawn = |knob| {
+        let mut c = crate::canvas::Canvas::default();
+        components::wave_progress(&mut c, 26., 263., 428., 0., 0xFF, 0., 3.6, knob, None);
+        c.draw.len()
+    };
+    assert!(drawn(1.) > drawn(0.), "the knob at the start");
+}
+
+#[test]
 fn motion_waves_while_playing_slides_screens_and_glides_focus() {
     // Beta 7.2 UI motion, as the player runs it.
     let mut ui = Ui {

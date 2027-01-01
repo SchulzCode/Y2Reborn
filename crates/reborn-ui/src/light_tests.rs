@@ -113,18 +113,7 @@ fn each_colour_of_a_frame_is_worked_out_once_as_before() {
     assert_eq!(memo.light(0xFFB0_4AFF), 0x0102_03FF);
     // Now Playing's wave in a cover's colour, its feathered edges clear: recoloured as before.
     let mut c = crate::canvas::Canvas::default();
-    crate::components::wave_progress(
-        &mut c,
-        16.,
-        300.,
-        448.,
-        0.9,
-        0xFFB0_4AFF,
-        0.,
-        3.6,
-        true,
-        None,
-    );
+    crate::components::wave_progress(&mut c, 16., 300., 448., 0.9, 0xFFB0_4AFF, 0., 3.6, 1., None);
     let mut frame = c.draw;
     assert!(frame.iter().filter(|q| q.warp.is_some()).count() > 400);
     let shown = |frame: &[Quad]| -> Vec<(u32, Option<[u32; 4]>)> {
