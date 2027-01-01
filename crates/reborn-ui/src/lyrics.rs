@@ -314,7 +314,7 @@ impl Ui {
 
 pub(crate) fn draw(c: &mut Canvas, ui: &Ui, model: &AppModel, interactive: bool) {
     let accent = ui.cover_accent();
-    // Now Playing's wash in the cover's colour; a skin keeps its own plain ground.
+    // A soft wash in the cover's colour; a skin keeps its own plain ground.
     if ui.skin.is_none() {
         c.glow(150., 90., 300., 210., alpha(accent, 0x3C));
         c.glow(420., 60., 160., 120., alpha(accent, 0x1E));

@@ -1,5 +1,6 @@
 //! Now Playing, the volume line and the Power hold.
 use crate::{
+    accent,
     canvas::{Canvas, Icon},
     components::{self, cover_shadow},
     morph::{Part, Place, Wave},
@@ -30,14 +31,15 @@ pub fn now_playing(
     };
     // Now Playing is the one screen that wears the cover's colour (UI v4).
     let accent = ui.cover_accent();
-    // The cover's colour washes the top of the screen; the bottom stays dark.
-    let from = c.draw.len();
-    c.glow(150., 90., 300., 210., alpha(accent, 0x3C));
-    c.part(Part::Glow, from, Place::new(150., 90., 600., 420.));
-    let from = c.draw.len();
-    c.glow(420., 60., 160., 120., alpha(accent, 0x1E));
-    c.fade_from_bottom(0., 120., WIDTH, HEIGHT - 120., 0x06070ADC);
-    c.part(Part::Backdrop, from, Place::default());
+    // Only a cover tints the page: without one there is no colour to take, and the page stays dark.
+    let tinted = ui.tinted() && has_art;
+    // Small text in the colour, which may stand on a page of the same hue.
+    let ink = if tinted {
+        accent::ink_on_backdrop(accent)
+    } else {
+        accent
+    };
+    backdrop(c, accent, tinted);
     components::status_bar(c, ui, m, "", true);
 
     let radio = t.is_radio();
@@ -78,7 +80,7 @@ pub fn now_playing(
             61. + Face::S10.mid_offset(),
             &text::fit(Face::S10, &crate::track_title(t).to_uppercase(), 228. - w),
             Face::S10,
-            accent,
+            ink,
             1.4,
         );
     }
@@ -151,7 +153,7 @@ pub fn now_playing(
         let mut x = 222.;
         if (b.speed - 1.).abs() > 0.005 {
             let label = format!("{}×", crate::speed_label(b.speed));
-            x += components::tag(c, x, info_cy, &label, accent) + 8.;
+            x += components::tag(c, x, info_cy, &label, ink) + 8.;
         }
         c.text_mid(x, info_cy, 458. - x, &info, Face::R13, color::MUTED);
     } else if !radio {
@@ -159,7 +161,7 @@ pub fn now_playing(
         // Station Info.
         let mut x = 222.;
         if let Some(label) = quality_label(t) {
-            x += components::tag(c, x, info_cy, &label, accent) + 8.;
+            x += components::tag(c, x, info_cy, &label, ink) + 8.;
         }
         // Favorites' heart for the song playing.
         let index = ui.current_index(m, tracks);
@@ -177,7 +179,7 @@ pub fn now_playing(
             );
         }
     }
-    status_icons(c, m, 222., info_cy + 33., accent);
+    status_icons(c, m, 222., info_cy + 33., ink);
     // What plays next (Beta 8.33): your queue first, then the source.
     let next = m
         .queue
@@ -297,6 +299,31 @@ pub fn now_playing(
     if let Some(note) = sleep_note(m) {
         c.text_mid_right(x1, cy, &note, Face::R11, color::MUTED);
     }
+}
+
+/// The cover's colour behind Now Playing: over the whole page, deepest at the foot, with a halo
+/// behind the cover. A skin, Reborn Light and a song without a cover keep two soft glows and a
+/// dark foot.
+fn backdrop(c: &mut Canvas, cover: u32, tinted: bool) {
+    // The marks say what travels between Home and here (`morph`).
+    let from = c.draw.len();
+    if !tinted {
+        c.glow(150., 90., 300., 210., alpha(cover, 0x3C));
+        c.part(Part::Glow, from, Place::new(150., 90., 600., 420.));
+        let from = c.draw.len();
+        c.glow(420., 60., 160., 120., alpha(cover, 0x1E));
+        c.fade_from_bottom(0., 120., WIDTH, HEIGHT - 120., 0x06070ADC);
+        c.part(Part::Backdrop, from, Place::default());
+        return;
+    }
+    let tone = accent::backdrop(cover, accent::PLAYING, accent::TONE);
+    let shade = accent::backdrop(cover, accent::PLAYING, accent::SHADE);
+    c.rect(0., 0., WIDTH, HEIGHT, alpha(tone, 0xB0));
+    c.fade_from_bottom(0., 20., WIDTH, HEIGHT - 20., shade);
+    c.part(Part::Backdrop, from, Place::default());
+    let from = c.draw.len();
+    c.edge_glow(114., 134., 220., alpha(tone, 0xF0));
+    c.part(Part::Glow, from, Place::new(114., 134., 460., 440.));
 }
 
 /// A running sleep timer as Now Playing says it: "Sleeps in 23 min", "Sleeps

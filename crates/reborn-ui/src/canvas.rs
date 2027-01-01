@@ -257,6 +257,8 @@ pub struct Canvas {
     pub(crate) flow_caption: Option<(f32, f32)>,
     /// Where the screen drew what Home and Now Playing share (`morph`).
     pub(crate) parts: crate::morph::Parts,
+    /// Home drew its tinted halo: no band may cut into it (`motion`).
+    pub(crate) halo: bool,
 }
 
 /// A run of quads `[start, end)` that one kind of motion moves.
@@ -355,6 +357,7 @@ impl Canvas {
             animated: false,
             flow_caption: None,
             parts: Default::default(),
+            halo: false,
         }
     }
     pub fn from_quads(draw: Vec<Quad>) -> Self {
@@ -365,6 +368,7 @@ impl Canvas {
             animated: false,
             flow_caption: None,
             parts: Default::default(),
+            halo: false,
         }
     }
     /// A skin's `native` element: whether the skin writes Cover Flow's captions itself, with
@@ -602,6 +606,24 @@ impl Canvas {
     /// A soft radial glow; alpha falls from `color` at the centre to 0 at the edge.
     pub fn glow(&mut self, cx: f32, cy: f32, rx: f32, ry: f32, color: u32) {
         self.masked(mask::GLOW, cx - rx, cy - ry, 2. * rx, 2. * ry, color);
+    }
+
+    /// A glow of radius `2 * cx` without the quarter left of the screen, so that none of it
+    /// trails onto the screen beside while two screens slide.
+    pub(crate) fn edge_glow(&mut self, cx: f32, cy: f32, ry: f32, color: u32) {
+        let [x, y, w, h] = mask::GLOW;
+        let src = [x + w / 4, y, w - w / 4, h];
+        self.masked(src, 0., cy - ry, 3. * cx, 2. * ry, color);
+    }
+
+    /// An `edge_glow` made whole again: the morph carries it off its edge, where the cut would show.
+    pub(crate) fn whole_glow(q: &mut Quad) {
+        let [x, y, w, h] = mask::GLOW;
+        if q.src == [x + w / 4, y, w - w / 4, h] {
+            q.x -= q.w / 3.;
+            q.w *= 4. / 3.;
+            q.src = mask::GLOW;
+        }
     }
 
     pub fn fade_from_bottom(&mut self, x: f32, y: f32, w: f32, h: f32, color: u32) {

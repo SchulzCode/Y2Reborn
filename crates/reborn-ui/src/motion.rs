@@ -210,6 +210,8 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
                     ui.motion.reset(&key, v);
                 }
                 let dy = target - v;
+                // A band of background would cut a dark edge into the halo on a tinted Home.
+                let under_halo = c.halo;
                 let strict = matches!(mark, Moving::Rows { .. }) && dy != 0.;
                 for i in (start..end).filter(|&i| !in_focus(i)) {
                     let q = &mut c.draw[i];
@@ -222,9 +224,11 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
                     };
                     if outside {
                         hide(q);
+                    } else if under_halo && dy != 0. {
+                        fade_under_bar(q, top, row_h);
                     }
                 }
-                if dy != 0. {
+                if dy != 0. && !under_halo {
                     band = Some((top, end));
                 }
             }
@@ -359,6 +363,14 @@ pub(crate) fn apply(ui: &crate::Ui, m: &AppModel, c: &mut Canvas) {
                 c.draw.splice(at..at, cover);
             }
         }
+    }
+}
+
+/// A row's quad fades out as it glides under the status bar, where no band hides it.
+fn fade_under_bar(q: &mut Quad, top: f32, row_h: f32) {
+    let shown = ((q.y + q.h / 2. - top) / (row_h / 4.)).clamp(0., 1.);
+    if shown < 1. {
+        fade_all(std::slice::from_mut(q), shown);
     }
 }
 

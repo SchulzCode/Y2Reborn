@@ -4,6 +4,9 @@
 //! that covers most of the picture in a real colour wins and keeps its own hue and saturation;
 //! only its lightness is raised, as far as text on the near-black background needs. A picture of
 //! grey, black and white only gets a calm cool white.
+//!
+//! That accent is light enough for text. Behind the built-in dark look's Home and Now Playing goes
+//! a backdrop instead: the same hue, as dark as `MUTED` text needs.
 use crate::theme::color;
 
 /// The accent of a cover with no colour in it.
@@ -25,6 +28,31 @@ const HUES: usize = 12;
 /// An accent starts at this lightness and is raised until text in it reads on the background.
 const LIGHTNESS_FLOOR: f32 = 0.55;
 const MIN_CONTRAST: f32 = 4.5;
+/// The relative luminance of a backdrop's tone (`MUTED` text keeps `MIN_CONTRAST` on it) and of
+/// the shade Now Playing fades into at the foot.
+pub(crate) const TONE: f32 = 0.064;
+pub(crate) const SHADE: f32 = 0.007;
+/// The luminance behind Now Playing's small text in the accent: less than the tone, which is at
+/// full strength only behind the cover.
+const TEXT_GROUND: f32 = 0.042;
+/// A backdrop of a grey cover keeps this little saturation.
+const NEUTRAL_SATURATION: f32 = 0.15;
+
+/// How colourful a screen's backdrop is: the accent's saturation times `factor`, at most `most`.
+#[derive(Clone, Copy)]
+pub(crate) struct Strength {
+    factor: f32,
+    most: f32,
+}
+/// Home's glow is a small part of the screen and takes more colour than Now Playing's whole page.
+pub(crate) const HOME: Strength = Strength {
+    factor: 0.95,
+    most: 0.65,
+};
+pub(crate) const PLAYING: Strength = Strength {
+    factor: 0.72,
+    most: 0.5,
+};
 
 struct Swatch {
     rgb: [f32; 3],
@@ -197,10 +225,46 @@ fn readable(rgb: [f32; 3]) -> u32 {
     loop {
         let out = from_hsl(hue, saturation, lightness);
         if lightness >= 1. || contrast(out, background) >= MIN_CONTRAST {
-            return out.iter().fold(0, |packed, c| packed << 8 | u32::from(*c)) << 8 | 0xFF;
+            return pack(out);
         }
         lightness = (lightness + 0.02).min(1.);
     }
+}
+
+/// `accent`'s hue at a backdrop's strength and relative `luminance`.
+pub(crate) fn backdrop(accent: u32, strength: Strength, luminance: f32) -> u32 {
+    let (hue, saturation, _) = hsl(unpack(accent).map(f32::from));
+    let saturation = if accent == NEUTRAL {
+        NEUTRAL_SATURATION
+    } else {
+        (saturation * strength.factor).min(strength.most)
+    };
+    let (mut low, mut high) = (0f32, 1f32);
+    for _ in 0..12 {
+        let middle = (low + high) / 2.;
+        if relative_luminance(from_hsl(hue, saturation, middle)) > luminance {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    pack(from_hsl(hue, saturation, low))
+}
+
+/// `accent`, lighter where needed, for small text on a tinted Now Playing.
+pub(crate) fn ink_on_backdrop(accent: u32) -> u32 {
+    let (hue, saturation, mut lightness) = hsl(unpack(accent).map(f32::from));
+    let least = MIN_CONTRAST * (TEXT_GROUND + 0.05) - 0.05;
+    let mut out = unpack(accent);
+    while lightness < 1. && relative_luminance(out) < least {
+        lightness = (lightness + 0.02).min(1.);
+        out = from_hsl(hue, saturation, lightness);
+    }
+    pack(out)
+}
+
+fn pack(rgb: [u8; 3]) -> u32 {
+    rgb.iter().fold(0, |packed, c| packed << 8 | u32::from(*c)) << 8 | 0xFF
 }
 
 fn unpack(rgba: u32) -> [u8; 3] {
@@ -209,19 +273,12 @@ fn unpack(rgba: u32) -> [u8; 3] {
 
 /// WCAG contrast ratio of two colours.
 fn contrast(a: [u8; 3], b: [u8; 3]) -> f32 {
-    let luminance = |c: [u8; 3]| {
-        let lin = |v: u8| {
-            let v = f32::from(v) / 255.;
-            if v <= 0.03928 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
-    };
-    let (la, lb) = (luminance(a), luminance(b));
+    let (la, lb) = (relative_luminance(a), relative_luminance(b));
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+fn relative_luminance(rgb: [u8; 3]) -> f32 {
+    crate::light::luminance(pack(rgb))
 }
 
 fn hue_of(r: f32, g: f32, b: f32, max: f32, min: f32) -> f32 {
@@ -403,6 +460,51 @@ mod tests {
             NEUTRAL,
             "transparent pixels do not count"
         );
+    }
+
+    fn every_hue() -> impl Iterator<Item = u32> {
+        (0..36).map(|step| {
+            let lightness = 0.2 + (step % 4) as f32 * 0.15;
+            let [r, g, b] = from_hsl(step as f32 * 10., 0.9, lightness);
+            accent_from_rgba(&flat(r, g, b))
+        })
+    }
+
+    #[test]
+    fn muted_text_reads_on_every_backdrop() {
+        for accent in every_hue().chain([NEUTRAL, color::ACCENT]) {
+            for strength in [HOME, PLAYING] {
+                let tone = rgb(backdrop(accent, strength, TONE));
+                let ratio = contrast(unpack(color::MUTED), tone);
+                assert!(ratio >= MIN_CONTRAST, "{ratio} for {accent:08x}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_backdrop_keeps_the_hue_and_now_playing_takes_less_of_it() {
+        let orange = accent_from_rgba(&flat(210, 110, 40));
+        let saturation = |c: u32| hsl(rgb(c).map(f32::from)).1;
+        let home = backdrop(orange, HOME, TONE);
+        let playing = backdrop(orange, PLAYING, TONE);
+        assert!((hue(home) - hue(orange)).abs() < 3., "{home:08x}");
+        assert!(saturation(playing) < saturation(home));
+        assert!(
+            saturation(backdrop(NEUTRAL, HOME, TONE)) < 0.2,
+            "grey stays calm"
+        );
+    }
+
+    #[test]
+    fn small_text_in_the_accent_reads_on_the_tinted_page() {
+        let [r, g, b] = from_hsl(0., 0., 0.);
+        let ground = (0..=255u8).find(|&v| relative_luminance([v, v, v]) >= TEXT_GROUND);
+        let ground = ground.map_or([r, g, b], |v| [v, v, v]);
+        for accent in every_hue() {
+            let ink = ink_on_backdrop(accent);
+            let ratio = contrast(rgb(ink), ground);
+            assert!(ratio >= MIN_CONTRAST - 0.1, "{ratio} for {accent:08x}");
+        }
     }
 
     #[test]

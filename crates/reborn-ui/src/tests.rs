@@ -4479,6 +4479,45 @@ fn genres_open_their_albums_then_all_songs_or_one_album() {
 }
 
 #[test]
+fn only_the_built_in_dark_look_tints_the_whole_now_playing_page() {
+    let m = app(Screen::NowPlaying);
+    let pages = |light: bool| {
+        let ui = Ui {
+            light,
+            ..Default::default()
+        };
+        ui.draw(&m, &m.library.tracks, true)
+            .iter()
+            .filter(|q| (q.w, q.h) == (crate::theme::WIDTH, crate::theme::HEIGHT))
+            .count()
+    };
+    // The background, and in the dark look the cover's colour over it.
+    assert_eq!((pages(false), pages(true)), (2, 1));
+    // No cover, no colour: the page stays dark.
+    let quads = Ui::default().draw(&m, &m.library.tracks, false);
+    let size = (crate::theme::WIDTH, crate::theme::HEIGHT);
+    assert_eq!(quads.iter().filter(|q| (q.w, q.h) == size).count(), 1);
+}
+
+#[test]
+fn a_gliding_tinted_home_paints_no_band_over_the_halo() {
+    let banded = |light: bool| {
+        let ui = Ui {
+            light,
+            ui_motion: true,
+            ..radios()
+        };
+        let mut m = full_home();
+        ui.draw(&m, &m.library.tracks, true);
+        m.navigation.focus = 7;
+        ui.draw(&m, &m.library.tracks, true)
+            .iter()
+            .any(|q| (q.x, q.y, q.h) == (0., 0., 50.) && q.w >= 262.)
+    };
+    assert_eq!((banded(false), banded(true)), (false, true));
+}
+
+#[test]
 fn home_with_genres_fits_the_screen() {
     let ui = radios();
     let m = app(Screen::Home);
@@ -6868,6 +6907,32 @@ fn the_volume_line_stays_on_top_and_does_not_travel() {
         q[q.len() - over..].iter().map(|q| (q.x, q.y)).collect()
     };
     assert_eq!(places(&frame), places(raw));
+}
+
+#[test]
+fn the_tinted_page_and_its_halo_travel_with_the_morph() {
+    let mut ui = Ui {
+        ui_motion: true,
+        ..radios()
+    };
+    let mut m = app(Screen::Home);
+    ui.draw(&m, &m.library.tracks, true);
+    ui.model_action(&mut m, Action::Select);
+    ui.draw(&m, &m.library.tracks, true);
+    let size = (crate::theme::WIDTH, crate::theme::HEIGHT);
+    let [x, y, w, h] = crate::maskdata::GLOW;
+    let cut = [x + w / 4, y, w - w / 4, h];
+    // Early on, not only once Now Playing's own things fade in.
+    for ms in [20, 60] {
+        let frame = frame_at(&ui, &m, ms);
+        let page = frame.iter().rposition(|q| (q.w, q.h) == size).unwrap();
+        assert!(page > 0, "the page over the background at {ms} ms");
+        let halo = frame.iter().position(|q| q.src == crate::maskdata::GLOW);
+        assert!(halo.is_some_and(|halo| halo > page), "the halo on the page");
+        assert!(frame.iter().all(|q| q.src != cut), "no cut edge on its way");
+    }
+    let there = frame_at(&ui, &m, 400);
+    assert!(there.iter().any(|q| q.src == cut));
 }
 
 #[test]

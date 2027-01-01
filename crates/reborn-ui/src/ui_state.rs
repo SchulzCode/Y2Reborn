@@ -701,6 +701,12 @@ impl Ui {
         }
     }
 
+    /// Whether Home and Now Playing wear the cover's backdrop: the built-in dark look. A skin has
+    /// its own colours, and Reborn Light would turn the dark tones into loud ones.
+    pub(crate) fn tinted(&self) -> bool {
+        self.skin.is_none() && !self.light
+    }
+
     /// Show the volume line for about a second.
     pub fn show_volume(&mut self) {
         self.volume_until = Some(Instant::now() + VOLUME_LINE);

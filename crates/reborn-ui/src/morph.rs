@@ -170,8 +170,18 @@ pub(crate) fn morph(home: Side, playing: Side, h: f32, to_playing: bool, light: 
         .collect();
     let background = |q: &Quad| q.w >= WIDTH && q.h >= HEIGHT;
     out.extend(still.iter().filter(|q| background(q)).map(|q| (*q).clone()));
-    travel(&mut out, Part::Glow, home, playing, h, (1. - h, h));
-    travel(&mut out, Part::Backdrop, home, playing, h, (0., h));
+    // The tinted page lies under the halo; an untinted page's dark foot over its glow.
+    let page = |(part, range, _): &(Part, std::ops::Range<usize>, Place)| {
+        let quads = playing.0.get(range.clone()).unwrap_or_default();
+        *part == Part::Backdrop && quads.iter().any(background)
+    };
+    if !playing.1.marks.iter().any(page) {
+        travel(&mut out, Part::Glow, home, playing, h, (1. - h, h));
+        travel(&mut out, Part::Backdrop, home, playing, h, (0., h));
+    } else {
+        travel(&mut out, Part::Backdrop, home, playing, h, (0., h));
+        travel(&mut out, Part::Glow, home, playing, h, (1. - h, h));
+    }
     let moving = |q: &&Quad| !still.iter().any(|s| twin(q, s));
     // Home's menu is gone before the cover arrives over its place; Now Playing's controls come
     // once it has left.
@@ -236,6 +246,9 @@ fn travel(out: &mut Vec<Quad>, part: Part, home: Side, playing: Side, h: f32, al
         for (_, range, _) in side.1.marks.iter().filter(|m| m.0 == part) {
             let from = out.len();
             out.extend_from_slice(side.0.get(range.clone()).unwrap_or_default());
+            if part == Part::Glow {
+                out[from..].iter_mut().for_each(Canvas::whole_glow);
+            }
             if let (Some((a, b)), Some(own)) = (way, side.1.place(by)) {
                 if part != Part::Backdrop && !other {
                     place(&mut out[from..], own, Place::between(a, b, h));

@@ -1,6 +1,7 @@
 //! Home and the music library: lists with covers, the album grid, album and
 //! artist pages, folders and the queue.
 use crate::{
+    accent,
     canvas::{Canvas, Icon, Moving},
     components::{self, cover, cover_rounded, cover_shadow},
     morph::{Part, Place, Wave},
@@ -45,8 +46,18 @@ pub fn home(
         );
         ui.np_changes(t.id, heard);
         let from = c.draw.len();
-        c.glow(360., 172., 150., 160., alpha(cover, 0x46));
-        c.part(Part::Glow, from, Place::new(360., 172., 300., 320.));
+        let halo = if ui.tinted() && has_art {
+            // A halo behind the card in the cover's colour; the menu beside it stays dark.
+            let tone = accent::backdrop(cover, accent::HOME, accent::TONE);
+            c.glow(370., 120., 250., 240., alpha(tone, 0xC0));
+            c.glow(356., 148., 170., 170., alpha(tone, 0xF0));
+            c.halo = true;
+            Place::new(356., 148., 340., 340.)
+        } else {
+            c.glow(360., 172., 150., 160., alpha(cover, 0x46));
+            Place::new(360., 172., 300., 320.)
+        };
+        c.part(Part::Glow, from, halo);
         let from = c.draw.len();
         art_quad(c, 266., 58., 180., has_art, Some(t));
         c.part(Part::Cover, from, Place::square(266., 58., 180.));
