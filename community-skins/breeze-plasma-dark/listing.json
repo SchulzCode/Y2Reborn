@@ -1,11 +1,11 @@
 {
- "license": "CC0-1.0",
+ "license": "CC0-1.0, meter CC-BY-4.0, fonts OFL-1.1",
  "needs": "",
  "submitter": "remlap",
  "issue": 439,
- "credits": "See licence files",
+ "credits": "Icons are Reborn's own; meter after CoverGlow by Frostie6ix and Codex; fonts Noto Sans; colours after KDE Breeze Dark; AI generated, says its maker",
  "tags": [
   "dark"
  ],
- "revision": 4
+ "revision": 5
 }

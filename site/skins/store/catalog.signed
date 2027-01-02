@@ -1,7 +1,7 @@
-y2reborn-skins/1 skins-2026-a d2d0066e0555adffd6b89a78d9891efb2bf76768c09e5128d9036cfc2006c77a2a6dd5fd06be8021b5aeee6571a58f3ae715b5a84c6a301907fef93b3a46d209
+y2reborn-skins/1 skins-2026-a 5df513b52257a53ca7258ae10e0900a1267304ccce1c3e3c4e522c2419de986a2edcbc220e2d4d06ab7acb8b196c53535d0873c7a23cf61e8a0c75347d802a06
 {
  "schema": 1,
- "serial": 1798835004,
+ "serial": 1798923761,
  "skins": [
   {
    "id": "adwaita-blue",
@@ -262,37 +262,37 @@ y2reborn-skins/1 skins-2026-a d2d0066e0555adffd6b89a78d9891efb2bf76768c09e5128d9
   },
   {
    "id": "breeze-plasma-dark",
-   "revision": 4,
+   "revision": 5,
    "added": "2026-12-28",
-   "updated": "2027-01-01",
-   "package": "breeze-plasma-dark/4-skin-8cfbd24f.tar.gz",
-   "sha256": "8cfbd24f549de1528a6d31ae6ea74bbef96c2409ecfaa2932f75c5623d4ee9e2",
-   "size": 377730,
-   "unpacked": 827198,
-   "zip": "breeze-plasma-dark/4-skin-a9470e63.zip",
+   "updated": "2027-01-02",
+   "package": "breeze-plasma-dark/5-skin-77d10081.tar.gz",
+   "sha256": "77d100811043d1f3a1ce76138cbea1eb45c7481c8439592caddc78b9996aac42",
+   "size": 379651,
+   "unpacked": 848378,
+   "zip": "breeze-plasma-dark/5-skin-bd76fd2a.zip",
    "pictures": [
     {
-     "path": "breeze-plasma-dark/4-now-playing-f77d7ee6.webp",
-     "sha256": "f77d7ee6f101984c658c45f140724d468fb84fdc0bcbbef486f05bce5e4dedd1",
+     "path": "breeze-plasma-dark/5-now-playing-c1e7f9c5.webp",
+     "sha256": "c1e7f9c5cd76565b37e9403025ef35006cb9e5eb158a84fbf477a6420a118a63",
      "label": "Now Playing"
     },
     {
-     "path": "breeze-plasma-dark/4-home-b02ef7df.webp",
+     "path": "breeze-plasma-dark/5-home-b02ef7df.webp",
      "sha256": "b02ef7dff670b1bf11584d6d8a51a307f36137c12ef273e7558cc0d8d99fa016",
      "label": "Home"
     },
     {
-     "path": "breeze-plasma-dark/4-songs-f98c2a77.webp",
+     "path": "breeze-plasma-dark/5-songs-f98c2a77.webp",
      "sha256": "f98c2a77fdb431a727b58ee328fecd4a4ec4ca5af64386a16203f4b42911cf2b",
      "label": "Songs"
     },
     {
-     "path": "breeze-plasma-dark/4-cover-flow-26e91661.webp",
+     "path": "breeze-plasma-dark/5-cover-flow-26e91661.webp",
      "sha256": "26e916616e7abe3f518e35d6c6b3699c1222089a0416f2d8400a2e7e5e7c5a9e",
      "label": "Cover Flow"
     },
     {
-     "path": "breeze-plasma-dark/4-settings-d9bbbb2b.webp",
+     "path": "breeze-plasma-dark/5-settings-d9bbbb2b.webp",
      "sha256": "d9bbbb2b96b98ae247668b1f2f90a01f37b0559c7f1492f873dc32726bfd1ccd",
      "label": "Settings"
     }
@@ -300,8 +300,8 @@ y2reborn-skins/1 skins-2026-a d2d0066e0555adffd6b89a78d9891efb2bf76768c09e5128d9
    "name": "Breeze Plasma Dark",
    "author": "remlap",
    "description": "A KDE Plasma Breeze Dark skin with Noto Sans text.",
-   "version": "1.4",
-   "license": "CC0-1.0, fonts OFL-1.1",
+   "version": "1.6",
+   "license": "CC0-1.0, meter CC-BY-4.0, fonts OFL-1.1",
    "needs": "",
    "tags": [
     "dark"
@@ -1550,6 +1550,57 @@ y2reborn-skins/1 skins-2026-a d2d0066e0555adffd6b89a78d9891efb2bf76768c09e5128d9
    ]
   },
   {
+   "id": "kirigami",
+   "revision": 1,
+   "added": "2027-01-02",
+   "updated": "2027-01-02",
+   "package": "kirigami/1-skin-733dc9e7.tar.gz",
+   "sha256": "733dc9e7788fe5ab19e1f63d20ac0e1005ef873346719cef91281f44314a212d",
+   "size": 422523,
+   "unpacked": 1015194,
+   "zip": "kirigami/1-skin-794a47fa.zip",
+   "pictures": [
+    {
+     "path": "kirigami/1-now-playing-24c58c98.webp",
+     "sha256": "24c58c9899d929c84b26dbe2da85132349320219702be338ca7a1c7c7782d03b",
+     "label": "Now Playing"
+    },
+    {
+     "path": "kirigami/1-home-4eaa3743.webp",
+     "sha256": "4eaa374305f2c5934d00ef9fdda7cdd9b40300b74fc2bd5a0e49a8899a6e9ac2",
+     "label": "Home"
+    },
+    {
+     "path": "kirigami/1-songs-fbd4077a.webp",
+     "sha256": "fbd4077a228ed55b2e9cb0e59dbcc5e8154d2c4a333543996a0a510b0a599740",
+     "label": "Songs"
+    },
+    {
+     "path": "kirigami/1-cover-flow-5537bf47.webp",
+     "sha256": "5537bf47bcc3eedd9b7a71705117eaf7796404fb1e2dac59fdb9720e3ddc28b2",
+     "label": "Cover Flow"
+    },
+    {
+     "path": "kirigami/1-settings-dd6227bb.webp",
+     "sha256": "dd6227bb71c4f8fc4810a6437198c369eb24a9c070ddb0b37e71a580c7d1e405",
+     "label": "Settings"
+    }
+   ],
+   "name": "Kirigami",
+   "author": "Claude & Gaiado",
+   "description": "KDE Plasma 6 in your pocket: a desktop as Home, a panel on top and Breeze style. Dark.",
+   "version": "1.0",
+   "license": "MIT, icons LGPL-3.0-or-later, fonts OFL-1.1",
+   "needs": "",
+   "tags": [
+    "dark"
+   ],
+   "swatch": [
+    "#141618",
+    "#3DAEE9"
+   ]
+  },
+  {
    "id": "leopardaurora-frosted",
    "revision": 1,
    "added": "2027-01-01",
@@ -2481,53 +2532,53 @@ y2reborn-skins/1 skins-2026-a d2d0066e0555adffd6b89a78d9891efb2bf76768c09e5128d9
   },
   {
    "id": "rainbow-kittens-deluxe",
-   "revision": 2,
+   "revision": 3,
    "added": "2026-12-30",
-   "updated": "2026-12-31",
-   "package": "rainbow-kittens-deluxe/2-skin-cffb773f.tar.gz",
-   "sha256": "cffb773fbbd56a002f938f76bcd5f0238a148374261aba500eee113eaca85549",
-   "size": 164437,
-   "unpacked": 200441,
-   "zip": "rainbow-kittens-deluxe/2-skin-fbed923c.zip",
+   "updated": "2027-01-02",
+   "package": "rainbow-kittens-deluxe/3-skin-a750dd46.tar.gz",
+   "sha256": "a750dd462efdbaa75579afc0b4f7a43515ddac9e9dd89ca137dbdb5882382ea7",
+   "size": 164041,
+   "unpacked": 204506,
+   "zip": "rainbow-kittens-deluxe/3-skin-4f880bb0.zip",
    "pictures": [
     {
-     "path": "rainbow-kittens-deluxe/2-now-playing-2f1edce6.webp",
+     "path": "rainbow-kittens-deluxe/3-now-playing-2f1edce6.webp",
      "sha256": "2f1edce6bc4da1ce755702700b625efaa4dc3fbe785b6bcc05721457a0315d1f",
      "label": "Now Playing"
     },
     {
-     "path": "rainbow-kittens-deluxe/2-home-59a596da.webp",
+     "path": "rainbow-kittens-deluxe/3-home-59a596da.webp",
      "sha256": "59a596da133f70232853e71d80c2dc1137e5ec4e197c5bb148c11658f8d3492f",
      "label": "Home"
     },
     {
-     "path": "rainbow-kittens-deluxe/2-songs-94ca0bbb.webp",
+     "path": "rainbow-kittens-deluxe/3-songs-94ca0bbb.webp",
      "sha256": "94ca0bbba316243eeef30502b87030e72c3cb52f93432b0d3a1b9ff2741faa14",
      "label": "Songs"
     },
     {
-     "path": "rainbow-kittens-deluxe/2-cover-flow-1ea4a0ff.webp",
+     "path": "rainbow-kittens-deluxe/3-cover-flow-1ea4a0ff.webp",
      "sha256": "1ea4a0ff1fa2d44b3b0a13d5f7e632bb0a9512929d9d81845976916d3cef81ae",
      "label": "Cover Flow"
     },
     {
-     "path": "rainbow-kittens-deluxe/2-settings-c7804c1f.webp",
+     "path": "rainbow-kittens-deluxe/3-settings-c7804c1f.webp",
      "sha256": "c7804c1ff6db54d8810615f3092d455fff7ffc03203812f87220f4aba27791e6",
      "label": "Settings"
     }
    ],
    "name": "Rainbow Kittens Deluxe",
-   "author": "Julia / custom artwork",
-   "description": "Kitten backgrounds, hot pink, rainbow selection and cotton-candy Cover Flow. Updated for Reborn Beta 10.",
-   "version": "6.3",
-   "license": "CC0-1.0",
+   "author": "supertails12 / Artwork by ChatGPT",
+   "description": "Kitten backgrounds, hot pink, rainbow selection and cotton-candy Cover Flow. Updated for Reborn Beta 10.4.5.",
+   "version": "6.8",
+   "license": "CC-BY-4.0",
    "needs": "",
    "tags": [
     "dark"
    ],
    "swatch": [
     "#D00078",
-    "#FFFFFF"
+    "#17051C"
    ]
   },
   {
