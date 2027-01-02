@@ -1,7 +1,7 @@
-y2reborn-apps/1 apps-2026-a f1cf0319ea76084305c4ac0bc3a45a34f5d29e3ed3e72988a9e67200126ce5d06b80a657224c0952c08e28fcb0267a85f5439181ecb90ecf2aad2b7a0faa2f09
+y2reborn-apps/1 apps-2026-a 951ef9572484b1d26a9d210aa1c42757c755111977dcacfac40f2cbff18c85ad08b918c91ea6ed43af5ddbfccb1586c512a349648d88072b972100b72e58f305
 {
  "schema": 1,
- "serial": 1798832223,
+ "serial": 1798917063,
  "apps": [
   {
    "id": "book-reader",
@@ -274,6 +274,48 @@ y2reborn-apps/1 apps-2026-a f1cf0319ea76084305c4ac0bc3a45a34f5d29e3ed3e72988a9e6
     "sha256": "68c1822a27118840907ce4c2f1acf7bb0c4255ba60db5941b194d5b302663a76"
    },
    "category": "games"
+  },
+  {
+   "id": "podcasts",
+   "revision": 1,
+   "added": "2027-01-02",
+   "updated": "2027-01-02",
+   "package": "podcasts/1-app-4d40e1cd.tar.gz",
+   "sha256": "4d40e1cd4535b18e479047c22eb09a26eb60b61f7f52990676372deb5ba82877",
+   "size": 252880,
+   "unpacked": 609528,
+   "zip": "podcasts/1-app-eb480074.zip",
+   "pictures": [
+    {
+     "path": "podcasts/1-1-search-3d458a5f.webp",
+     "sha256": "3d458a5f5cfd46f3d2e61b3298d27102d3332cf7a24e2e43ed904ff5b2ff210a"
+    },
+    {
+     "path": "podcasts/1-2-phone-04a152c3.webp",
+     "sha256": "04a152c3b6a684c3b708e7568a00eb2f94c807d215f09dfcc68901ae66f444e6"
+    },
+    {
+     "path": "podcasts/1-3-code-875b347c.webp",
+     "sha256": "875b347cf3c585e39e1c77ce5d61930d1c6141ca496b4f2a1655832c53359446"
+    }
+   ],
+   "icon": {
+    "path": "podcasts/1-icon-1b4b3486.webp",
+    "sha256": "1b4b34863a06e23846dd9cb64379c26693346c9ba76f79d75eb8203bd885fbcd"
+   },
+   "name": "Podcasts",
+   "author": "SchulzCode",
+   "description": "Finds podcasts, subscribes to them and brings their episodes onto the player, for Podcasts in Reborn.",
+   "version": "1",
+   "category": "music",
+   "license": "MIT",
+   "api": 6,
+   "permissions": [
+    "music",
+    "network"
+   ],
+   "repository": "https://github.com/SchulzCode/Y2Reborn",
+   "commit": ""
   }
  ],
  "withdrawn": []
