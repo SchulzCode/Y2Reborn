@@ -34,12 +34,15 @@ fn tracks() -> Vec<Track> {
         ("Ines Calder", "Paper Moons", ["Paper Moons", "Orbit", "Quiet Hours"]),
         ("Lowlands", "Cold Water", ["Cold Water", "Deep End", "Kelp"]),
     ];
+    // One year per album, in album order.
+    let years = [2016, 2019, 2012, 2021, 2015, 2018, 2020, 2008];
     let mut out = vec![];
     for (a, (artist, album, titles)) in albums.iter().enumerate() {
         for (n, title) in titles.iter().enumerate() {
             let i = out.len();
             out.push(Track {
                 id: i as i64 + 1,
+                year: years[a],
                 source_id: if a < 6 { "internal" } else { "uuid:CARD" }.into(),
                 path: format!("/media/internal/music/{artist}/{album}/{n:02}.flac").into(),
                 filename: format!("{n:02} {title}.flac"),
