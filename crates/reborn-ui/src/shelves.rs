@@ -447,14 +447,14 @@ fn book_shelf_rows(ui: &Ui, m: &AppModel, tracks: &[Track], shelf: Shelf, view: 
         View::Groups => views_books::series_rows(tracks, &all),
         View::Group(key, _) if podcast => {
             let mut list = books::episodes(&all, tracks, key);
-            // What was begun first, as Audiobooks does; the rest stays newest first.
-            list.sort_by_key(|b| views_books::standing(m, tracks, b).0 != 0);
+            // What was begun, then the new ones, then those heard, as Audiobooks does; each newest first.
+            list.sort_by_cached_key(|b| views_books::standing(m, tracks, b).0);
             list.into_iter()
                 .map(|b| {
                     let mut item = views_books::book_item(m, tracks, b);
-                    // The page names the show: a new episode's line is its length.
+                    // The page names the show: a new episode's line is its day and length.
                     if views_books::standing(m, tracks, b).0 == 1 {
-                        item.secondary = length(b.duration_ms);
+                        item.secondary = views_books::dated(b, length(b.duration_ms));
                     }
                     item
                 })
@@ -463,8 +463,18 @@ fn book_shelf_rows(ui: &Ui, m: &AppModel, tracks: &[Track], shelf: Shelf, view: 
         View::Group(key, _) => items(books::series_books(&all, key)),
         View::Authors => authors(tracks, &all),
         View::Author(name) => items(all.iter().filter(|b| b.author == name).collect()),
-        View::All if podcast => recent(tracks, &all, items),
-        View::Recent => recent(tracks, &all, items),
+        View::All | View::Recent if podcast => {
+            let mut list = newest(tracks, &all);
+            // Those heard stand after all others, so they never crowd a new one out.
+            list.sort_by_cached_key(|b| views_books::standing(m, tracks, b).0 == 2);
+            list.truncate(RECENT_LEN);
+            items(list)
+        }
+        View::Recent => {
+            let mut list = newest(tracks, &all);
+            list.truncate(RECENT_LEN);
+            items(list)
+        }
         View::Folders | View::Folder(_) => {
             let entries = all
                 .iter()
@@ -481,11 +491,10 @@ fn book_shelf_rows(ui: &Ui, m: &AppModel, tracks: &[Track], shelf: Shelf, view: 
     }
 }
 
-fn recent(tracks: &[Track], all: &[Book], items: impl Fn(Vec<&Book>) -> Vec<Item>) -> Vec<Item> {
+fn newest<'a>(tracks: &[Track], all: &'a [Book]) -> Vec<&'a Book> {
     let mut list: Vec<&Book> = all.iter().collect();
     books::newest_first(&mut list, tracks);
-    list.truncate(RECENT_LEN);
-    items(list)
+    list
 }
 
 /// The book or episode last listened to and not finished.
@@ -616,6 +625,8 @@ pub(crate) struct Stamp {
     films: u64,
     chapters: usize,
     playing: Option<String>,
+    /// It has not ended.
+    going_on: bool,
 }
 
 /// A shelf page's rows with what they were made from.
@@ -632,6 +643,7 @@ impl Ui {
     ) -> R {
         let library = crate::library_stamp(tracks);
         let playing = m.book.as_ref().map(|l| l.key.as_str());
+        let going_on = views_books::going_on(m).is_some();
         let fresh = matches!(&*self.shelf_rows.borrow(), Some((s, _))
             if s.library == library
                 && s.screen == m.screen
@@ -640,6 +652,7 @@ impl Ui {
                 && s.films == m.library.films.generation
                 && s.chapters == m.library.chapters.len()
                 && s.playing.as_deref() == playing
+                && s.going_on == going_on
                 && s.shelf == m.library.shelf);
         if !fresh {
             let rows = match of(m) {
@@ -656,6 +669,7 @@ impl Ui {
                 films: m.library.films.generation,
                 chapters: m.library.chapters.len(),
                 playing: playing.map(str::to_owned),
+                going_on,
             };
             *self.shelf_rows.borrow_mut() = Some((stamp, rows));
         } else if let Some(key) = playing {

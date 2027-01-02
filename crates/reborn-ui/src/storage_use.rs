@@ -136,6 +136,7 @@ mod tests {
             podcast: false,
             place: Default::default(),
             added: (0, 0),
+            day: None,
         }
     }
 

@@ -52,7 +52,7 @@ pub fn length(ms: u64) -> String {
 
 impl Ui {
     /// Every book in the library (cached until the library changes).
-    pub(crate) fn books(&self, tracks: &[Track]) -> Vec<Book> {
+    pub fn books(&self, tracks: &[Track]) -> Vec<Book> {
         self.with_books(tracks, <[Book]>::to_vec)
     }
     pub fn book(&self, tracks: &[Track], key: &str) -> Option<Book> {
@@ -149,19 +149,34 @@ fn finished(m: &AppModel, tracks: &[Track], book: &Book) -> bool {
 /// "Chapter 3 of 12 · 45 %", "Finished", or the author and the length.
 pub(crate) fn status(m: &AppModel, tracks: &[Track], book: &Book) -> String {
     if finished(m, tracks, book) {
-        return FINISHED.into();
+        return dated(book, FINISHED.into());
     }
     let at = place(m, tracks, book);
     if at.is_none() && book.duration_ms > 0 {
         // A new book's line needs no chapters: most of a shelf, made again on each return to it.
         return about(book, length(book.duration_ms));
     }
-    place_line(book, &listening(m, tracks, book), at)
+    let line = place_line(book, &listening(m, tracks, book), at);
+    if at.is_some() {
+        dated(book, line)
+    } else {
+        line
+    }
 }
 
-/// A new book's author and size.
+/// `line` after the day of an episode that has one: "17 Dec 2026 · 54 min".
+pub(crate) fn dated(book: &Book, line: String) -> String {
+    let day = book.day.map(reborn_core::clock::day_text);
+    [day.unwrap_or_default(), line]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// A new book's author and size; an episode's show, day and length.
 fn about(book: &Book, size: String) -> String {
-    [book.author.clone(), size]
+    [book.author.clone(), dated(book, size)]
         .into_iter()
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
@@ -228,11 +243,17 @@ pub(crate) fn parse_series(filter: &str) -> Option<(&str, &str)> {
     filter.strip_prefix(SERIES)?.split_once('\u{1f}')
 }
 
+/// The book that plays or is paused. One that ended and stopped stands where its progress says.
+pub(crate) fn going_on(m: &AppModel) -> Option<&str> {
+    let stopped = m.playback == reborn_core::PlaybackState::Stopped;
+    m.book.as_ref().filter(|_| !stopped).map(|l| l.key.as_str())
+}
+
 /// Where a book stands: 0 in progress (with when it was last heard), 1 new,
 /// 2 finished.
 pub(crate) fn standing(m: &AppModel, tracks: &[Track], b: &Book) -> (u8, i64) {
     let saved = m.library.shelf.find(b, tracks).map(|(_, p)| p.clone());
-    let playing = m.book.as_ref().is_some_and(|l| l.key == b.key);
+    let playing = going_on(m).is_some_and(|key| key == b.key);
     match saved {
         _ if playing => (0, i64::MAX),
         Some(p) if p.finished => (2, 0),
@@ -517,6 +538,7 @@ pub(crate) fn book_page(
         {
             line += &format!(" · {} left", length(total - done));
         }
+        let line = dated(&book, line);
         c.text_mid(144., 119., 310., &line, Face::R11, color::MUTED);
         let labels: Vec<(&str, bool)> = buttons
             .iter()

@@ -377,6 +377,9 @@ impl Ui {
         }
         // Continue has the menu of what it goes on with.
         let key = key.map(|k| k.strip_prefix(shelves::CONTINUE).unwrap_or(k));
+        if let Some(rows) = key.and_then(|k| self.show_menu(m, tracks, k)) {
+            return rows;
+        }
         // A series, a folder or a view opens its page; it has no menu of its own.
         if key.is_some_and(|k| k.starts_with(views_books::SERIES) || k.starts_with(shelves::PAGE)) {
             return vec![];
@@ -654,11 +657,15 @@ impl Ui {
             Some(Modal::QuickMenu) => return self.quick_menu_copy(m),
             Some(Modal::Confirm(ConfirmAction::DeleteFile)) => {
                 let (title, body) = crate::confirm_copy(ConfirmAction::DeleteFile);
-                let file = self.delete_target.as_ref().and_then(|p| p.file_name());
+                let file = self.delete_targets.first().and_then(|p| p.file_name());
                 let name = file.map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 // One line of it: what deleting means has to stay readable.
                 let name = text::fit(text::Face::R13, &name, 230.);
                 return (title.into(), format!("“{name}” {body}"));
+            }
+            Some(Modal::Confirm(ConfirmAction::DeleteFinished)) => {
+                let (title, body) = crate::confirm_copy(ConfirmAction::DeleteFinished);
+                return (title.into(), format!("{} {body}", self.finished_size()));
             }
             Some(Modal::SleepTimer) => (
                 "Sleep Timer",

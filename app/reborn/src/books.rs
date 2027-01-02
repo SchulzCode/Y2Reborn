@@ -4,7 +4,7 @@
 use crate::Runtime;
 use reborn_core::{
     books::{self, Book, ChapterMark, Shelf},
-    BookStart, PlaybackState, Track,
+    episodes, BookStart, PlaybackState, Track,
 };
 use reborn_media::{Cancel, MediaFile};
 use reborn_observability::Level;
@@ -283,9 +283,48 @@ impl Runtime {
         self.model.playback = PlaybackState::Stopped;
         self.model.invalidate();
         self.write_shelf();
-        self.ui.flash("Book finished");
+        let podcast = self.model.queue[self.model.queue_position].podcast;
+        self.ui.flash(if podcast {
+            "Episode finished"
+        } else {
+            "Book finished"
+        });
         self.dirty.mark_both();
+        if let Some(next) = podcast.then(|| self.next_episode(&key)).flatten() {
+            return Some(self.start_book(&next, BookStart::Resume));
+        }
         Some(Ok(()))
+    }
+
+    /// The episode that follows `key` by itself. None when the sleep timer waits for this end, or
+    /// when something else stands in Up Next: starting an episode would throw that away.
+    fn next_episode(&self, key: &str) -> Option<String> {
+        let sleeps = self.model.sleep_timer.is_some_and(|t| t.until.is_none());
+        if sleeps || self.model.queue.len() > 1 {
+            return None;
+        }
+        let library = &self.model.library;
+        let all = self.ui.books(&library.tracks);
+        episodes::next(&all, &library.tracks, key, |b| {
+            let saved = library.shelf.find(b, &library.tracks);
+            saved.is_some_and(|(_, p)| p.finished)
+        })
+        .map(|b| b.key.clone())
+    }
+
+    /// Mark All as Finished on a show.
+    pub(crate) fn finish_episodes(&mut self, keys: &[String]) {
+        for key in keys {
+            let Some(book) = self.book_by_key(key) else {
+                continue;
+            };
+            let library = &mut self.model.library;
+            library
+                .shelf
+                .set_finished(&book, &library.tracks, true, now());
+        }
+        self.write_shelf();
+        self.dirty.mark_render();
     }
 
     /// How far a book goes back when it continues after a pause: `None`

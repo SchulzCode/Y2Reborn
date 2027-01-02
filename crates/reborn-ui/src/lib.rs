@@ -59,6 +59,7 @@ mod search_flow;
 mod selects;
 mod settings_help;
 mod shelves;
+mod show_menu;
 pub mod skin;
 mod storage_use;
 mod text;
@@ -588,8 +589,10 @@ pub struct Ui {
     pub(crate) more_about: Option<String>,
     /// Customize > Buttons: the draft, the trial after Save, a refused save's reason.
     buttons: buttons_page::ButtonsUi,
-    /// The file the question "Delete this file?" is about.
-    pub(crate) delete_target: Option<std::path::PathBuf>,
+    /// The files the question before deleting is about.
+    pub(crate) delete_targets: Vec<std::path::PathBuf>,
+    /// How much space a show's finished episodes take.
+    pub(crate) delete_size: u64,
     /// The rows of a page of Audiobooks, Podcasts or Videos, kept until the library, a book's progress, the chapters known or the
     /// playing book change (Y2Reborn #27: rebuilt several times a frame they made the list crawl).
     shelf_rows: RefCell<Option<shelves::RowsCache>>,
@@ -919,7 +922,9 @@ fn confirm_label(action: ConfirmAction) -> &'static str {
         ConfirmAction::ForgetAllBluetooth => "Remove All",
         ConfirmAction::ResetSettings => "Reset",
         ConfirmAction::ClearCache | ConfirmAction::ClearHistory => "Clear",
-        ConfirmAction::DeletePlaylist | ConfirmAction::DeleteFile => "Delete",
+        ConfirmAction::DeletePlaylist
+        | ConfirmAction::DeleteFile
+        | ConfirmAction::DeleteFinished => "Delete",
         ConfirmAction::ClearPlaylist => "Clear",
         ConfirmAction::PowerOff => "Power Off",
         ConfirmAction::Reboot => "Restart",
@@ -940,6 +945,10 @@ fn confirm_copy(action: ConfirmAction) -> (&'static str, &'static str) {
     match action {
         ConfirmAction::DeleteFile => (
             "Delete this file?",
+            "will be permanently deleted from this player.",
+        ),
+        ConfirmAction::DeleteFinished => (
+            "Delete finished episodes?",
             "will be permanently deleted from this player.",
         ),
         ConfirmAction::DeletePlaylist => (

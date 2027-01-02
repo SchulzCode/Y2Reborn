@@ -10636,6 +10636,7 @@ fn confirmation_copy_fits_the_dialog() {
     use crate::text::{self, Face};
     for action in [
         ConfirmAction::DeleteFile,
+        ConfirmAction::DeleteFinished,
         ConfirmAction::DeletePlaylist,
         ConfirmAction::ClearPlaylist,
         ConfirmAction::ClearQueue,

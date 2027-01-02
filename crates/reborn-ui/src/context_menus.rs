@@ -102,9 +102,12 @@ impl Ui {
                         Effect::ForYou(reborn_core::recommend::Request::Clear)
                     }
                     ConfirmAction::DeleteFile => self
-                        .delete_target
-                        .take()
+                        .delete_targets
+                        .pop()
                         .map_or(Effect::None, Effect::DeleteFile),
+                    ConfirmAction::DeleteFinished => {
+                        Effect::DeleteFiles(std::mem::take(&mut self.delete_targets))
+                    }
                     ConfirmAction::DeletePlaylist => match self.playlists.target.take() {
                         Some(path) => {
                             Effect::Playlist(Box::new(reborn_core::PlaylistRequest::Delete(path)))
@@ -288,6 +291,9 @@ impl Ui {
             return self.film_action(m, tracks, &source_key, menu_key);
         }
         if let Some(effect) = self.list_menu_action(m, tracks, &source_key, menu_key) {
+            return effect;
+        }
+        if let Some(effect) = self.show_action(m, tracks, &source_key, menu_key) {
             return effect;
         }
         if menu_key.starts_with("group_") {

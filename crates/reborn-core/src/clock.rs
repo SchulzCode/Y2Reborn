@@ -179,16 +179,26 @@ pub fn clock_text(t: &Local, twelve_hour: bool) -> String {
     }
 }
 
+fn month_name(month: u8) -> &'static str {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    MONTHS[usize::from(month.clamp(1, 12)) - 1]
+}
+
+/// A day in the past: "17 Dec 2026".
+pub fn day_text(seconds: i64) -> String {
+    let t = civil(seconds);
+    format!("{} {} {}", t.day, month_name(t.month), t.year)
+}
+
 /// The short date skins show (`{date}`): "Sat 31 Oct", or "Sat, Oct 31" where
 /// the zone reads a 12-hour clock.
 pub fn date_text(t: &Local, twelve_hour: bool) -> String {
     const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
     // 1970-01-01 (day 0) was a Thursday.
     let weekday = DAYS[(days_from(t.year, t.month, t.day) + 4).rem_euclid(7) as usize];
-    let month = MONTHS[usize::from(t.month.clamp(1, 12)) - 1];
+    let month = month_name(t.month);
     if twelve_hour {
         format!("{weekday}, {month} {}", t.day)
     } else {

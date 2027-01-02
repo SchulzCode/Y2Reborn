@@ -106,8 +106,9 @@ impl Ui {
                 Some(Effect::SetFavoriteArtist(name, on))
             }
             "delete_file" => {
-                self.delete_target = self.file_of(m, tracks, source_key);
-                if self.delete_target.is_none() {
+                let file = self.file_of(m, tracks, source_key);
+                self.delete_targets = file.into_iter().collect();
+                if self.delete_targets.is_empty() {
                     Self::close_modal(m);
                     return Some(Effect::None);
                 }

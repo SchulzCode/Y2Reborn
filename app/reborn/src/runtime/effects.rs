@@ -370,6 +370,7 @@ impl Runtime {
                 self.checkpoint();
             }
             Effect::SetBookFinished(key, finished) => self.set_book_finished(&key, finished)?,
+            Effect::FinishEpisodes(keys) => self.finish_episodes(&keys),
             Effect::ForgetBook(key) => self.forget_book(&key)?,
             Effect::SetBrowsing(switch, on) => {
                 *self.model.settings.browsing(switch) = on;
@@ -380,7 +381,8 @@ impl Runtime {
                 self.checkpoint();
             }
             Effect::SetBookChapters(key, shown) => self.set_book_chapters(key, shown),
-            Effect::DeleteFile(path) => self.delete_file(&path)?,
+            Effect::DeleteFile(path) => self.delete_file(&path),
+            Effect::DeleteFiles(paths) => self.delete_files(&paths),
             Effect::SetFilmWatched(path, watched) => {
                 let films = &mut self.model.library.films;
                 films.set_watched(&path, watched, books::now());

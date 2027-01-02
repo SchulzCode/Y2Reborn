@@ -326,6 +326,21 @@ impl AppModel {
         self.remove_entries(&ids) > 0
     }
 
+    /// Nothing plays and nothing follows.
+    pub fn empty_queue(&mut self) {
+        self.queue.clear();
+        self.queue_entry_ids.clear();
+        self.queue_queued.clear();
+        self.queue_similar.clear();
+        self.queue_order.clear();
+        self.queue_source.clear();
+        self.queue_origin = None;
+        self.queue_position = 0;
+        self.position_ms = 0;
+        self.book = None;
+        self.invalidate();
+    }
+
     /// Play the entry at `index` now. Your queued songs it passes over stay
     /// queued, right after it; the source's songs it passes count as played.
     pub fn jump_to(&mut self, index: usize) -> bool {

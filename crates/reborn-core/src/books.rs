@@ -246,9 +246,11 @@ pub struct Book {
     pub podcast: bool,
     /// The folder it stands in, for browsing by folder: the one that holds its file or its folder.
     pub place: std::path::PathBuf,
-    /// When its newest part came to the player, for Recently Added; an episode's file date, which
-    /// orders its show.
+    /// When its newest part came to the player, for Recently Added; what orders an episode's show:
+    /// its day, else its file's date.
     pub added: (i64, i64),
+    /// The day an episode's file name begins with, in seconds since 1970.
+    pub day: Option<i64>,
 }
 
 /// A book's series (Y2Linux #144).
@@ -283,8 +285,8 @@ fn show(track: &Track) -> Series {
     }
 }
 
-/// A show's episodes: the newest file first; files copied together (one time for all) by name,
-/// the highest number first.
+/// A show's episodes: the newest first, by the day their names begin with, else by their files'
+/// dates; those of one time by name, the highest number first.
 pub fn episodes<'a>(books: &'a [Book], tracks: &[Track], key: &str) -> Vec<&'a Book> {
     let mut list: Vec<&Book> = books
         .iter()
@@ -294,7 +296,7 @@ pub fn episodes<'a>(books: &'a [Book], tracks: &[Track], key: &str) -> Vec<&'a B
     list
 }
 
-/// Newest file first, then by file name from the highest number down.
+/// Newest first, then by file name from the highest number down.
 pub fn newest_first(list: &mut [&Book], tracks: &[Track]) {
     let name = |b: &Book| b.parts.first().map_or("", |&i| tracks[i].filename.as_str());
     list.sort_by(|a, b| {
@@ -541,13 +543,24 @@ pub fn books(tracks: &[Track]) -> Vec<Book> {
             } else {
                 dir.parent().map_or_else(|| dir.clone(), Path::to_path_buf)
             };
+            let day = podcast
+                .then(|| crate::episodes::date_of(&tracks[parts[0]].filename))
+                .flatten()
+                .map(|(day, _)| day);
             let added = all()
-                .map(|t| if podcast { (t.mtime, 0) } else { t.arrival() })
+                .map(|t| match day {
+                    // In the unit of a file's date.
+                    Some(day) => (day * 1_000_000_000, 0),
+                    None if podcast => (t.mtime, 0),
+                    None => t.arrival(),
+                })
                 .max()
                 .unwrap_or_default();
             // An episode is named by itself and its show, not by its album.
             let (title, author) = match &series {
-                Some(show) if podcast => (episode_title(&tracks[parts[0]]), show.name.clone()),
+                Some(show) if podcast => {
+                    (crate::episodes::title(&tracks[parts[0]]), show.name.clone())
+                }
                 _ => (title, author),
             };
             Book {
@@ -561,23 +574,13 @@ pub fn books(tracks: &[Track]) -> Vec<Book> {
                 podcast,
                 place,
                 added,
+                day,
             }
         })
         .collect();
     books.sort_by_cached_key(|b| (fold(&b.title), fold(&b.author), b.key.clone()));
     keep_shared_series(&mut books);
     books
-}
-
-fn episode_title(track: &Track) -> String {
-    if track.title.is_empty() {
-        Path::new(&track.filename)
-            .file_stem()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    } else {
-        track.title.clone()
-    }
 }
 
 /// `Audiobooks/<Author>/<Book>`: the folder between, when there is one.

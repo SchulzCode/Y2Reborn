@@ -514,3 +514,97 @@ fn files_an_app_keeps_here_are_marked() {
     m.navigation.filter = "3".into();
     assert_eq!(by(&m), None);
 }
+
+/// Podcast files named by their day, put on the player in any order.
+fn dated_show() -> AppModel {
+    let mut m = model(Screen::Audiobooks, "podcasts");
+    m.library.tracks = [
+        "/int/Podcasts/Snow/2026-12-10 Ice.mp3",
+        "/int/Podcasts/Snow/2026-12-17 Frost.mp3",
+        "/int/Podcasts/Snow/2026-12-03 Hail.mp3",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, path)| file(i as i64 + 1, path, "mp3"))
+    .collect();
+    m
+}
+
+fn finish(m: &mut AppModel, title: &str) {
+    let books = reborn_core::books::books(&m.library.tracks);
+    let book = books.iter().find(|b| b.title == title).unwrap();
+    let tracks = m.library.tracks.clone();
+    m.library.shelf.set_finished(book, &tracks, true, 5);
+}
+
+#[test]
+fn a_show_says_the_day_of_its_episodes_and_puts_those_heard_last() {
+    let mut ui = Ui::default();
+    let mut m = dated_show();
+    finish(&mut m, "Frost");
+    choose(&mut ui, &mut m, "Latest Episodes");
+    assert_eq!(labels(&ui, &m), ["Ice", "Hail", "Frost"]);
+    m.navigation.filter = "podcasts".into();
+    choose(&mut ui, &mut m, "Shows");
+    choose(&mut ui, &mut m, "Snow");
+    let shown: Vec<_> = rows(&ui, &m)
+        .into_iter()
+        .map(|r| (r.label, r.secondary))
+        .collect();
+    let line = |title: &str, line: &str| (title.to_owned(), line.to_owned());
+    assert_eq!(
+        shown,
+        [
+            line("Ice", "10 Dec 2026 · 1 h"),
+            line("Hail", "3 Dec 2026 · 1 h"),
+            line("Frost", "17 Dec 2026 · Finished"),
+        ]
+    );
+}
+
+#[test]
+fn a_shows_menu_finishes_all_and_deletes_the_finished() {
+    let mut ui = Ui::default();
+    let mut m = dated_show();
+    choose(&mut ui, &mut m, "Shows");
+    m.navigation.focus = 0;
+    assert_eq!(menu(&mut ui, &mut m), ["Mark All as Finished"]);
+    Ui::close_modal(&mut m);
+    finish(&mut m, "Frost");
+    finish(&mut m, "Ice");
+    assert_eq!(
+        choose_in_menu(&mut ui, &mut m, "Delete Finished…"),
+        Effect::None,
+        "it asks first"
+    );
+    let (title, body) = ui.modal_copy(&m);
+    assert_eq!(title, "Delete finished episodes?");
+    assert!(body.starts_with("2 episodes ("), "{body}");
+    m.navigation.modal_focus = 1;
+    let Effect::DeleteFiles(files) = ui.model_action(&mut m, Action::Select) else {
+        panic!("the finished ones go");
+    };
+    assert_eq!(files.len(), 2);
+    assert!(files.iter().all(|f| !f.ends_with("2026-12-03 Hail.mp3")));
+    let Effect::FinishEpisodes(keys) = choose_in_menu(&mut ui, &mut m, "Mark All as Finished")
+    else {
+        panic!("the last one is finished too");
+    };
+    assert_eq!(keys.len(), 1);
+}
+
+#[test]
+fn the_episode_that_plays_is_neither_finished_nor_deleted_by_its_show() {
+    let mut ui = Ui::default();
+    let mut m = dated_show();
+    for title in ["Ice", "Frost", "Hail"] {
+        finish(&mut m, title);
+    }
+    m.replace_queue(vec![m.library.tracks[0].clone()], 0)
+        .unwrap();
+    m.playback = reborn_core::PlaybackState::Playing;
+    choose(&mut ui, &mut m, "Shows");
+    m.navigation.focus = 0;
+    choose_in_menu(&mut ui, &mut m, "Delete Finished…");
+    assert!(ui.modal_copy(&m).1.starts_with("2 episodes ("));
+}

@@ -467,10 +467,12 @@ fn shelves_at(screen: Screen, filter: &str) -> AppModel {
             "h264/aac",
         ));
     }
-    files.push((
-        "/data/music/Podcasts/Morning Notes/Monday.mp3".into(),
-        "mp3",
-    ));
+    for name in ["2026-12-14 Frost", "2026-12-07 Ice", "2026-11-30 Hail"] {
+        files.push((
+            format!("/data/music/Podcasts/Morning Notes/{name}.mp3"),
+            "mp3",
+        ));
+    }
     files.push(("/data/music/Videos/Holiday.mp4".into(), "h264/aac"));
     files.push(("/data/music/Videos/Birthday.mp4".into(), "h264/aac"));
     files.push(("/data/music/Videos/Concert.mkv".into(), "hevc/aac"));
@@ -919,6 +921,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     case!(
         "p2-podcasts-shows",
         shelves_at(Screen::Audiobooks, "podcasts:series")
+    );
+    case!(
+        "p3-podcasts-dated",
+        shelves_at(
+            Screen::Audiobooks,
+            "podcasts:series:show:morning notes\u{1f}Morning Notes"
+        ),
+        |_, m| {
+            let books = reborn_core::books::books(&m.library.tracks);
+            let library = &mut m.library;
+            for b in books.iter().filter(|b| b.title == "Frost") {
+                library.shelf.set_finished(b, &library.tracks, true, 5);
+            }
+        }
+    );
+    case!(
+        "p3-podcasts-delete-finished",
+        shelves_at(Screen::Audiobooks, "podcasts:series"),
+        |ui, m| {
+            let books = reborn_core::books::books(&m.library.tracks);
+            let library = &mut m.library;
+            for b in books.iter().filter(|b| b.author == "Morning Notes") {
+                library.shelf.set_finished(b, &library.tracks, true, 5);
+            }
+            let tracks = m.library.tracks.clone();
+            m.navigation.focus = 0;
+            ui.action(m, &tracks, Action::ContextMenu);
+            assert!(ui.focus_menu_row(m, &tracks, "show_delete"));
+            ui.action(m, &tracks, Action::Select);
+        }
     );
     case!(
         "p3-podcasts-show",

@@ -7,6 +7,7 @@ pub mod books;
 pub mod buttons;
 pub mod clock;
 mod countries;
+pub mod episodes;
 pub mod eq;
 pub mod fast_scroll;
 pub mod films;
@@ -805,6 +806,8 @@ pub enum DateField {
 pub enum ConfirmAction {
     /// Delete a song, an episode or a film (Y2Reborn #298).
     DeleteFile,
+    /// Delete a show's finished episodes.
+    DeleteFinished,
     ClearQueue,
     RebuildLibrary,
     ForgetBluetooth,
@@ -1857,6 +1860,8 @@ pub enum Effect {
     PlayBook(String, BookStart),
     /// Mark the book finished (it starts over) or not.
     SetBookFinished(String, bool),
+    /// Mark these episodes (by key) finished.
+    FinishEpisodes(Vec<String>),
     /// Forget where the book was left.
     ForgetBook(String),
     /// Mark the film with this path watched (it starts over) or not.
@@ -1876,6 +1881,8 @@ pub enum Effect {
     SetBookChapters(String, bool),
     /// Delete this file of the library from its storage (asked before).
     DeleteFile(std::path::PathBuf),
+    /// Delete these files of the library (a show's finished episodes; asked before).
+    DeleteFiles(Vec<std::path::PathBuf>),
     SetSmoothScrolling(bool),
     /// The playing book's speed (kept for that book).
     SetBookSpeed(u16),
