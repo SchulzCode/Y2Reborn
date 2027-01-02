@@ -161,9 +161,12 @@ fn kind(track: &Track) -> (bool, bool) {
     (book || is_m4b(&track.path), podcast)
 }
 
-/// Sets what `track` is (once, when the library loads).
+/// Sets what `track` is (once, when the library loads). An episode gets the title every page shows.
 pub fn mark(track: &mut Track) {
     let (book, podcast) = kind(track);
+    if podcast {
+        track.title = crate::episodes::title(track);
+    }
     track.podcast = podcast;
     track.book = podcast || book;
 }
@@ -700,11 +703,7 @@ pub fn spans(parts: &[&Track], marks: &[Vec<ChapterMark>]) -> Vec<Span> {
                 part: i,
                 start_ms: 0,
                 end_ms: 0,
-                title: if track.podcast {
-                    crate::episodes::title(track)
-                } else {
-                    track.title.clone()
-                },
+                title: track.title.clone(),
             }),
         }
     }

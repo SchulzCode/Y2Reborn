@@ -107,7 +107,11 @@ mod tests {
     fn a_file_without_a_title_is_called_by_its_name_alone() {
         let mut t = episode("/sd/Podcasts/Show/2027-01-02 News of the Day.mp3", 1);
         t.title = t.filename.clone();
-        assert_eq!(title(&t), "News of the Day");
+        // Twice is as good as once.
+        for _ in 0..2 {
+            books::mark(&mut t);
+            assert_eq!(t.title, "News of the Day");
+        }
         // Now Playing says it once: the one chapter is called like the episode.
         let tracks = [t];
         let all = books::books(&tracks);
