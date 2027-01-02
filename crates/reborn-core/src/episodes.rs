@@ -54,7 +54,8 @@ pub(crate) fn date_of(name: &str) -> Option<(i64, usize)> {
 /// that is nothing else keeps it.
 pub(crate) fn title(track: &Track) -> String {
     let stem = std::path::Path::new(&track.filename).file_stem();
-    let title = if track.title.is_empty() {
+    // Without a title inside, the scan puts the file's name there.
+    let title = if track.title.is_empty() || track.title == track.filename {
         stem.map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default()
     } else {
@@ -100,6 +101,19 @@ mod tests {
         };
         books::mark(&mut t);
         t
+    }
+
+    #[test]
+    fn a_file_without_a_title_is_called_by_its_name_alone() {
+        let mut t = episode("/sd/Podcasts/Show/2027-01-02 News of the Day.mp3", 1);
+        t.title = t.filename.clone();
+        assert_eq!(title(&t), "News of the Day");
+        // Now Playing says it once: the one chapter is called like the episode.
+        let tracks = [t];
+        let all = books::books(&tracks);
+        let playing = books::Listening::new(&all[0], &tracks, 1.);
+        assert_eq!(playing.chapters[0].title, playing.title);
+        assert_eq!(playing.author, "Show");
     }
 
     #[test]
