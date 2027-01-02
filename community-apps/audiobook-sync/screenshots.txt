@@ -1,0 +1,11 @@
+wait 500
+shot 1-home
+select
+wait 250
+shot 2-sign-in
+back
+wheel 1
+select
+wait 300
+shot 3-storage
+end
