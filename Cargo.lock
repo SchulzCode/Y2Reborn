@@ -246,7 +246,7 @@ dependencies = [
 
 [[package]]
 name = "reborn"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "reborn-audio",
  "reborn-control",
@@ -264,7 +264,7 @@ dependencies = [
 
 [[package]]
 name = "reborn-audio"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "cc",
  "libc",
@@ -278,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "reborn-control"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "reborn-core",
  "reborn-observability",
@@ -288,7 +288,7 @@ dependencies = [
 
 [[package]]
 name = "reborn-core"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "reborn-graphics"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "cc",
  "libc",
@@ -308,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "reborn-library"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "reborn-core",
  "reborn-media",
@@ -321,7 +321,7 @@ dependencies = [
 
 [[package]]
 name = "reborn-media"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "cc",
  "libc",
@@ -334,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "reborn-observability"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "flate2",
  "serde",
@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "reborn-platform"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "dbus",
  "libc",
@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "reborn-store"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "ed25519-compact",
  "flate2",
@@ -370,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "reborn-ui"
-version = "1.0.0-beta.10.6"
+version = "1.0.0-beta.10.7"
 dependencies = [
  "ab_glyph_rasterizer",
  "reborn-core",
