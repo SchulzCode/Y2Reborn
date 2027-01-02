@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "frike-orbit-break",
+  "name": "Orbit Break",
+  "version": "1.1",
+  "api": 2,
+  "role": "app",
+  "exec": "frike-orbit-break",
+  "description": "Steer the paddle, catch power-ups and clear six fields of bricks. Game by A.Smalko.",
+  "permissions": []
+}

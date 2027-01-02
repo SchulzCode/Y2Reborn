@@ -1,0 +1,5 @@
+shot 01-title
+select
+wait 770
+shot 02-play
+end
