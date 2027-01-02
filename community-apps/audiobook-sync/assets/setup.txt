@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect to Y2 · Audiobook Sync</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1522;color:#f8fafc;font:16px/1.45 system-ui}
+main{max-width:28rem;margin:auto;padding:28px 20px}small{letter-spacing:.15em;color:#ffc47e;font-weight:700}
+h1{margin:6px 0;font-size:28px}p{color:#bccad7;font-size:14px}
+details{background:#1c2c42;margin:12px 0;border-radius:16px;padding:16px}
+summary{cursor:pointer;font-weight:650}label{display:block;margin:16px 0 6px;font-size:14px}
+input,button{font:inherit;width:100%;padding:12px;border-radius:9px;border:1px solid #54657b;background:#0c1522;color:inherit}
+input:focus{outline:2px solid #ffc47e}button{background:#ffc47e;color:#0e2630;margin-top:20px;font-weight:700;cursor:pointer}
+input[name=pin]{font:600 26px monospace;letter-spacing:.35em;text-align:center;color:#ffc47e}
+</style>
+<main><small>Y2 &nbsp; / &nbsp; AUDIOBOOK SYNC</small><h1>Connect your player</h1>
+<p>Before entering details, compare the certificate’s SHA-256 fingerprint in your browser with the one on your Y2. If you can’t verify it, use manual sign-in on the player.</p>
+<p>Use the service selected on the Y2. BookOrbit requires an API key. Private IPv4 addresses without a scheme use HTTP. This exposes credentials on your network and requires approval on the player. Use HTTPS whenever possible.</p>
+<details name="auth" open><summary>Audiobookshelf username and password</summary>
+<form method="post" autocomplete="off">
+<input type="hidden" name="method" value="password">
+<label for="password-pin">Pairing code</label><input id="password-pin" name="pin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required>
+<label for="password-server">Server URL</label><input id="password-server" name="server" type="text" placeholder="https://books.example.org" required>
+<label for="user">Username</label><input id="user" name="username" autocapitalize="none" required>
+<label for="password">Password</label><input type="password" id="password" name="password" required>
+<button>Connect player</button></form></details>
+<details name="auth" ><summary>API key</summary>
+<form method="post" autocomplete="off">
+<input type="hidden" name="method" value="key">
+<label for="key-pin">Pairing code</label><input id="key-pin" name="pin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required>
+<label for="key-server">Server URL</label><input id="key-server" name="server" type="text" placeholder="https://books.example.org" required>
+<label for="key">API key</label><input type="password" id="key" name="key" required>
+<button>Connect player</button></form></details>
+<p>One-time setup · Expires after 15 minutes</p></main></html>

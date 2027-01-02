@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "audiobook-sync",
+  "name": "Audiobook Sync",
+  "version": "1.0.0-beta.6",
+  "description": "Browse Audiobookshelf or BookOrbit and queue audiobooks for offline listening in Reborn.",
+  "api": 3,
+  "permissions": ["network", "music"],
+  "role": "app",
+  "exec": "audiobook-sync"
+}
