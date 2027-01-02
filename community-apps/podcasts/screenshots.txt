@@ -1,0 +1,9 @@
+wait 400
+shot 1-search
+wheel 1
+wait 200
+shot 2-phone
+select
+wait 400
+shot 3-code
+end

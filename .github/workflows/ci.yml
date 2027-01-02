@@ -143,6 +143,7 @@ jobs:
           sudo sysctl -q kernel.apparmor_restrict_unprivileged_userns=0
           /usr/bin/python3 -m unittest tools/apps/tests/test_apps.py
           /usr/bin/python3 -m unittest tools/apps/tests/test_media_sync.py
+          /usr/bin/python3 -m unittest tools/apps/tests/test_podcasts.py
           /usr/bin/python3 -m unittest tools/apps/tests/test_books.py
           node --test tools/apps/tests/*.mjs
 

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "podcasts",
+  "name": "Podcasts",
+  "version": "1",
+  "api": 6,
+  "role": "app",
+  "exec": "podcasts",
+  "description": "Finds podcasts, subscribes to them and brings their episodes onto the player, for Podcasts in Reborn.",
+  "permissions": ["network", "music"]
+}
