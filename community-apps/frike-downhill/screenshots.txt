@@ -1,0 +1,8 @@
+shot 01-title
+select
+wheel 1
+wait 330
+select
+wait 175
+shot 02-play
+end
